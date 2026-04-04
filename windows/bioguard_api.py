@@ -28,15 +28,17 @@ class BioGuardAPI:
 
     # ── Config ────────────────────────────────────────────────────
     def get_config(self) -> str:
+        from core.offline import has_personal_offline
         return json.dumps({
-            "username":    USERNAME,
-            "pc_id":       DEVICE_UUID,
-            "camera_ok":   check_camera(),
-            "dev_mode":    DEV_MODE,
-            "demo_mode":   DEMO_MODE,
-            "activated":   is_activated(),
-            "online":      is_online(),
-            "has_offline": has_offline_creds(),
+            "username":              USERNAME,
+            "pc_id":                 DEVICE_UUID,
+            "camera_ok":             check_camera(),
+            "dev_mode":              DEV_MODE,
+            "demo_mode":             DEMO_MODE,
+            "activated":             is_activated(),
+            "online":                is_online(),
+            "has_offline":           has_offline_creds(),
+            "has_personal_offline":  has_personal_offline(),
         })
 
     # ── Sessiya (doc 03) ──────────────────────────────────────────
@@ -50,6 +52,7 @@ class BioGuardAPI:
                 self._session_id = data.get("session_id", "")
                 if "timeout" in data:
                     self._timeout = int(data["timeout"])
+                self.start_internet_monitor()
                 self._js(f"App.onSessionReady('{self._session_id}')")
             except Exception as e:
                 self._js(f"App.onError('Session failed: {self._esc(str(e))}')")
@@ -147,6 +150,71 @@ class BioGuardAPI:
         if self._polling:
             self._polling = False
             self._js("App.onQRExpired()")
+
+    # ── Aktivatsiya (doc 02) ──────────────────────────────────────
+    def activate_org(self, activation_code: str, org_token: str):
+        """Org bilan aktivatsiya — org_token + activation_code orqali."""
+        def _run():
+            try:
+                from core.activation import activate_org, ActivationError
+                self._js("App.onSetupStatus('Serverga ulanmoqda...')")
+                activate_org(activation_code, org_token)
+                self._js("App.onActivated()")
+            except Exception as e:
+                self._js(f"App.onSetupError('{self._esc(str(e))}')")
+        threading.Thread(target=_run, daemon=True).start()
+
+    def activate_personal(self, email: str, password: str):
+        """Orgsiz aktivatsiya — email/parol orqali."""
+        def _run():
+            try:
+                from core.activation import activate_personal, ActivationError
+                self._js("App.onSetupStatus('Serverga ulanmoqda...')")
+                activate_personal(email, password)
+                self._js("App.onActivated()")
+            except Exception as e:
+                self._js(f"App.onSetupError('{self._esc(str(e))}')")
+        threading.Thread(target=_run, daemon=True).start()
+
+    # ── Personal offline parol o'rnatish / kirish ─────────────────
+    def set_personal_offline_password(self, password: str):
+        """Foydalanuvchi o'zi offline kirish paroli o'rnatadi."""
+        def _run():
+            try:
+                from core.offline import set_personal_offline_password
+                set_personal_offline_password(password)
+                self._js("App.onPersonalOfflineSet()")
+            except Exception as e:
+                self._js(f"App.onPersonalOfflineError('{self._esc(str(e))}')")
+        threading.Thread(target=_run, daemon=True).start()
+
+    def personal_offline_login(self, password: str):
+        """Internet yo'qda foydalanuvchi o'z paroli bilan kiradi — istalgan PC dan."""
+        def _run():
+            from core.offline import verify_personal_offline
+            if verify_personal_offline(password):
+                self._js("App.onVerified()")
+            else:
+                self._js("App.onOfflineRetry('Parol noto\\'g\\'ri')")
+        threading.Thread(target=_run, daemon=True).start()
+
+    # ── Internet monitoring (doc 06) ──────────────────────────────
+    def start_internet_monitor(self):
+        """Biometrik jarayonida internet uzilsa offline ekraniga o'tadi."""
+        def _monitor():
+            was_online = True
+            while True:
+                import time
+                time.sleep(5)
+                online = is_online()
+                if was_online and not online:
+                    # Internet uzildi — offline ekraniga o't
+                    self._js("App.onInternetLost()")
+                elif not was_online and online:
+                    # Internet qaytdi — session qayta boshlash
+                    self._js("App.onInternetRestored()")
+                was_online = online
+        threading.Thread(target=_monitor, daemon=True).start()
 
     # ── Offline login (doc 06) ────────────────────────────────────
     def offline_login(self, username: str, password: str):

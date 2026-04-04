@@ -39,6 +39,188 @@
     </div>
   </div>
 
+  <!-- SETUP: Faqat Org bilan -->
+  <div id="screen-setup" class="screen">
+    <div class="card"><div class="corner-bl"></div>
+      <div class="card-inner">
+        <div class="card-title">Welcome to AD BioGuard</div>
+        <div class="card-heading">Setup</div>
+        <div class="card-sub font-mono">Org administrator bergan ma'lumotlarni kiriting</div>
+        <div class="divider"></div>
+        <div class="screen-label">Tashkilot aktivatsiyasi</div>
+        <div class="method-grid" style="grid-template-columns:1fr">
+          <div class="method-card" onclick="App.showSetupOrg()">
+            <span class="method-card-icon">⬡</span>
+            <div class="method-card-title">Org bilan faollashtirish</div>
+            <div class="method-card-desc">Org token va Activation Code kerak<br>IT administrator tomonidan beriladi</div>
+            <div class="method-card-badge">
+              <span>●</span> Korporativ
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETUP ORG: Org Token + Activation Code -->
+  <div id="screen-setup-org" class="screen">
+    <div class="card"><div class="corner-bl"></div>
+      <div class="card-inner">
+        <div class="card-title">Org Aktivatsiya</div>
+        <div class="card-heading">Tashkilot Ma'lumotlari</div>
+        <div class="card-sub font-mono">IT administrator bergan ma'lumotlarni kiriting</div>
+        <div class="divider"></div>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Org Token</div>
+            <input id="setup-org-token" type="password" autocomplete="off"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="Org admin tokenini kiriting" />
+            <div style="font-size:10px;color:var(--text-muted);margin-top:4px;letter-spacing:0.05em">
+              Tashkilotga tegishli maxfiy token — IT admin beradi
+            </div>
+          </div>
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Activation Code</div>
+            <input id="setup-org-code" type="text" autocomplete="off"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none;
+                     letter-spacing:0.1em;text-transform:uppercase"
+              placeholder="XXXX-XXXX-XXXX" />
+            <div style="font-size:10px;color:var(--text-muted);margin-top:4px;letter-spacing:0.05em">
+              Bir martalik kod · 24 soat muddatli
+            </div>
+          </div>
+          <div id="setup-org-status" style="display:none">
+            <div class="status-row">
+              <div class="status-indicator error" id="setup-org-indicator"></div>
+              <div class="status-text" id="setup-org-status-text"></div>
+            </div>
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:20px">
+          <button class="btn btn-primary" id="setup-org-btn" onclick="App.submitOrgActivation()">
+            → &nbsp; Aktivatsiya
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETUP PERSONAL: Email + Parol -->
+  <div id="screen-setup-personal" class="screen">
+    <div class="card"><div class="corner-bl"></div>
+      <div class="card-inner">
+        <div class="card-title">Shaxsiy Aktivatsiya</div>
+        <div class="card-heading">Ro'yxatdan o'tish</div>
+        <div class="card-sub font-mono">adauth.tech akkaunti bilan kiring</div>
+        <div class="divider"></div>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Email</div>
+            <input id="setup-email" type="email" autocomplete="off"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="email@example.com" />
+          </div>
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Parol</div>
+            <input id="setup-password" type="password" autocomplete="off"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="••••••••" />
+          </div>
+          <div id="setup-personal-status" style="display:none">
+            <div class="status-row">
+              <div class="status-indicator error"></div>
+              <div class="status-text" id="setup-personal-status-text"></div>
+            </div>
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:20px">
+          <button class="btn btn-primary" id="setup-personal-btn" onclick="App.submitPersonalActivation()">
+            → &nbsp; Kirish
+          </button>
+          <button class="btn btn-ghost" onclick="App.showScreen('setup')">← Back</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETUP SUCCESS — biometrik o'rnatilsin, keyin offline parol -->
+  <div id="screen-setup-success" class="screen">
+    <div class="card"><div class="corner-bl"></div>
+      <div class="card-inner" style="text-align:center;padding:48px 40px">
+        <div class="card-title">Setup Complete</div>
+        <div class="divider" style="margin-top:16px"></div>
+        <div class="success-wrap">
+          <div class="success-ring">✓</div>
+          <div class="success-title">Aktivatsiya muvaffaqiyatli!</div>
+          <div class="success-sub font-mono" style="margin-top:8px">
+            Agent endi biometrik himoya qiladi
+          </div>
+          <div class="success-bar-wrap" style="margin-top:16px">
+            <div class="success-bar"></div>
+          </div>
+          <div class="success-sub font-mono" style="animation-delay:0.8s">
+            Ishga tushirilmoqda...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETUP OFFLINE PAROL — aktivatsiyadan keyin bir marta -->
+  <div id="screen-setup-offline-pw" class="screen">
+    <div class="card"><div class="corner-bl"></div>
+      <div class="card-inner">
+        <div class="card-title">Offline Kirish</div>
+        <div class="card-heading">Parol O'rnatish</div>
+        <div class="card-sub font-mono">Internet yo'q vaqtda istalgan PC dan kirish uchun parol</div>
+        <div class="divider"></div>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Parol</div>
+            <input id="offline-setup-pw" type="password" autocomplete="new-password"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="Kamida 6 ta belgi" />
+          </div>
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Parolni tasdiqlang</div>
+            <input id="offline-setup-pw2" type="password" autocomplete="new-password"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="Takroring" />
+          </div>
+          <div id="offline-setup-status" style="display:none">
+            <div class="status-row">
+              <div class="status-indicator error"></div>
+              <div class="status-text" id="offline-setup-status-text"></div>
+            </div>
+          </div>
+          <div style="font-size:10px;color:var(--text-muted);line-height:1.8;letter-spacing:0.05em">
+            Bu parol bilan internetdan mustaqil holda, istalgan PC dan kira olasiz.<br>
+            Parolni xavfsiz joyda saqlang.
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:20px">
+          <button class="btn btn-primary" id="offline-setup-btn" onclick="App.submitOfflineSetup()">
+            → &nbsp; Saqlash
+          </button>
+          <button class="btn btn-ghost" onclick="App.skipOfflineSetup()">O'tkazib yuborish</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MAIN SELECT: Face OR Fingerprint -->
   <div id="screen-select" class="screen">
     <div class="card"><div class="corner-bl"></div>
@@ -250,25 +432,17 @@
     </div>
   </div>
 
-  <!-- OFFLINE LOGIN (doc 06) -->
+  <!-- OFFLINE LOGIN (doc 06) — personal parol bilan, istalgan PC dan -->
   <div id="screen-offline" class="screen">
     <div class="card"><div class="corner-bl"></div>
       <div class="card-inner">
         <div class="card-title">Offline Mode</div>
-        <div class="card-heading">Admin Login</div>
-        <div class="card-sub font-mono">Internet unavailable — enter AD credentials</div>
+        <div class="card-heading">Offline Kirish</div>
+        <div class="card-sub font-mono">Internet mavjud emas — offline parolingizni kiriting</div>
         <div class="divider"></div>
         <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
           <div>
-            <div class="screen-label" style="margin-bottom:4px">Username</div>
-            <input id="offline-username" type="text" autocomplete="off"
-              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
-                     border-radius:4px;padding:10px 14px;color:var(--text);
-                     font-family:var(--font-mono);font-size:13px;outline:none"
-              placeholder="domain\username" />
-          </div>
-          <div>
-            <div class="screen-label" style="margin-bottom:4px">Password</div>
+            <div class="screen-label" style="margin-bottom:4px">Parol</div>
             <input id="offline-password" type="password" autocomplete="off"
               style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
                      border-radius:4px;padding:10px 14px;color:var(--text);
@@ -279,10 +453,13 @@
             <div class="status-indicator error" id="offline-indicator"></div>
             <div class="status-text" id="offline-status-text"></div>
           </div>
+          <div style="font-size:10px;color:var(--text-muted);letter-spacing:0.05em">
+            O'rnatishda belgilangan offline parolingizni kiriting
+          </div>
         </div>
         <div class="btn-row" style="margin-top:20px">
           <button class="btn btn-primary" id="offline-submit-btn" onclick="App.submitOfflineLogin()">
-            → &nbsp; Login
+            → &nbsp; Kirish
           </button>
         </div>
       </div>

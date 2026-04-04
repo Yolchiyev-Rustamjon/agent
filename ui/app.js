@@ -34,13 +34,11 @@ const App = (() => {
     if (config.dev_mode)
       document.getElementById('dev-bar').style.display = 'flex';
 
-    // Face badge — show warning if no camera but keep clickable
     if (!config.camera_ok) {
       document.getElementById('face-badge-text').textContent = 'No Webcam';
       const badge = document.getElementById('face-badge');
       badge.style.color       = 'var(--amber)';
       badge.style.borderColor = 'var(--amber)';
-      // webcam sub-card dim
       document.getElementById('webcam-badge-text').textContent = 'Not detected';
       const wb = document.getElementById('webcam-badge');
       wb.style.color       = 'var(--amber)';
@@ -50,14 +48,27 @@ const App = (() => {
       wc.style.pointerEvents = 'none';
     }
 
+    // 1. Aktivatsiyadan o'tganmi?
+    if (!config.activated) {
+      sleep(400).then(() => showScreen('setup', false));
+      return;
+    }
+
     setInitStatus('Session starting...');
 
-    // Internet yo'q va offline creds bor bo'lsa — offline login ekrani
-    if (!config.online && config.has_offline) {
+    // 2. Internet yo'q va personal offline parol bor → offline kirish
+    if (!config.online && config.has_personal_offline) {
       sleep(400).then(() => showScreen('offline', false));
       return;
     }
 
+    // 3. Internet yo'q, offline parol ham yo'q → xabar
+    if (!config.online && !config.has_personal_offline) {
+      setInitStatus('Internet yo\'q. Offline parol o\'rnatilmagan. IT administratorga murojaat qiling.');
+      return;
+    }
+
+    // 4. Oddiy holatda — session boshlash
     await callApi('start_session');
   }
 
@@ -68,16 +79,139 @@ const App = (() => {
     }
   }
 
-  /* ── Screen navigation ───────────────────────────────────────── */
-  function showScreen(name, pushHistory = true) {
-    if (pushHistory && currentScreen !== 'init')
-      screenStack.push(currentScreen);
-
+  /* ══════════════════════════════════════════════════════════════
+     SETUP — Aktivatsiya (doc 02)
+  ══════════════════════════════════════════════════════════════ */
+  function showScreen(name, push = true) {
+    if (push && currentScreen !== 'init') screenStack.push(currentScreen);
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     const el = document.getElementById(`screen-${name}`);
     if (el) { el.classList.add('active'); currentScreen = name; }
   }
 
+  function showSetupOrg()      { showScreen('setup-org'); }
+  function showSetupPersonal() { showScreen('setup-personal'); } // kelgusida
+
+  function onSetupStatus(msg) {
+    const org = document.getElementById('setup-org-btn');
+    if (org) org.innerHTML = `<div class="spinner" style="display:inline-block"></div> &nbsp; ${msg}`;
+  }
+
+  function onSetupError(msg) {
+    const orgStatus  = document.getElementById('setup-org-status');
+    const orgText    = document.getElementById('setup-org-status-text');
+    const orgBtn     = document.getElementById('setup-org-btn');
+    if (orgStatus) {
+      orgStatus.style.display = 'block';
+      if (orgText) orgText.textContent = msg;
+      if (orgBtn)  { orgBtn.disabled = false; orgBtn.innerHTML = '→ &nbsp; Aktivatsiya'; }
+    }
+  }
+
+  function onActivated() {
+    showScreen('setup-success', false);
+    // 2s keyin offline parol o'rnatish ekraniga o't
+    sleep(2000).then(() => showScreen('setup-offline-pw', false));
+  }
+
+  async function submitOrgActivation() {
+    const token = document.getElementById('setup-org-token')?.value?.trim();
+    const code  = document.getElementById('setup-org-code')?.value?.trim();
+    if (!token) { onSetupError('Org Token kiritilishi shart'); return; }
+    if (!code)  { onSetupError('Activation Code kiritilishi shart'); return; }
+    const btn = document.getElementById('setup-org-btn');
+    if (btn) { btn.disabled = true; }
+    const status = document.getElementById('setup-org-status');
+    if (status) status.style.display = 'none';
+    await callApi('activate_org', code, token);
+  }
+
+  async function submitPersonalActivation() {
+    const email    = document.getElementById('setup-email')?.value?.trim();
+    const password = document.getElementById('setup-password')?.value;
+    if (!email || !password) { onSetupError('Email va parol kiritilishi shart'); return; }
+    const btn = document.getElementById('setup-personal-btn');
+    if (btn) { btn.disabled = true; }
+    await callApi('activate_personal', email, password);
+  }
+
+  // ── Offline parol o'rnatish (setup dan keyin) ─────────────────
+  async function submitOfflineSetup() {
+    const pw1 = document.getElementById('offline-setup-pw')?.value;
+    const pw2 = document.getElementById('offline-setup-pw2')?.value;
+    const statusEl = document.getElementById('offline-setup-status');
+    const statusTx = document.getElementById('offline-setup-status-text');
+    const btn      = document.getElementById('offline-setup-btn');
+
+    if (!pw1 || pw1.length < 6) {
+      if (statusEl) statusEl.style.display = 'flex';
+      if (statusTx) statusTx.textContent = 'Parol kamida 6 ta belgi bo\'lishi kerak';
+      return;
+    }
+    if (pw1 !== pw2) {
+      if (statusEl) statusEl.style.display = 'flex';
+      if (statusTx) statusTx.textContent = 'Parollar mos emas';
+      return;
+    }
+    if (statusEl) statusEl.style.display = 'none';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner" style="display:inline-block"></div> &nbsp; Saqlanmoqda...'; }
+    await callApi('set_personal_offline_password', pw1);
+  }
+
+  function onPersonalOfflineSet() {
+    // Parol saqlandi — session boshlash
+    sleep(600).then(async () => {
+      try {
+        const raw = await pywebview.api.get_config();
+        config = JSON.parse(raw);
+      } catch(e) {}
+      await callApi('start_session');
+    });
+  }
+
+  function onPersonalOfflineError(msg) {
+    const statusEl = document.getElementById('offline-setup-status');
+    const statusTx = document.getElementById('offline-setup-status-text');
+    const btn      = document.getElementById('offline-setup-btn');
+    if (statusEl) statusEl.style.display = 'flex';
+    if (statusTx) statusTx.textContent = msg;
+    if (btn)     { btn.disabled = false; btn.innerHTML = '→ &nbsp; Saqlash'; }
+  }
+
+  function skipOfflineSetup() {
+    // O'tkazib yuborsa — session boshlash
+    sleep(200).then(async () => {
+      try {
+        const raw = await pywebview.api.get_config();
+        config = JSON.parse(raw);
+      } catch(e) {}
+      await callApi('start_session');
+    });
+  }
+
+  /* ── Internet monitoring (doc 06) ────────────────────────────── */
+  function onInternetLost() {
+    // Biometrik jarayonida internet uzildi
+    stopCamera();
+    callApi('stop_finger_poll');
+    if (config.has_personal_offline) {
+      showScreen('offline', false);
+    } else {
+      setInitStatus('Internet uzildi. Offline parol o\'rnatilmagan. IT administratorga murojaat qiling.');
+      showScreen('init', false);
+    }
+  }
+
+  function onInternetRestored() {
+    // Internet qaytdi — session qayta boshlash
+    if (currentScreen === 'offline' || currentScreen === 'init') {
+      setInitStatus('Internet qaytdi. Session tiklanmoqda...');
+      showScreen('init', false);
+      callApi('start_session');
+    }
+  }
+
+  /* ── Screen navigation ───────────────────────────────────────── */
   function goBack() {
     stopCamera();
     callApi('stop_finger_poll');
@@ -386,21 +520,20 @@ const App = (() => {
     const btn = document.getElementById('offline-submit-btn');
     if (row) row.style.display = 'flex';
     if (txt) txt.textContent = message;
-    if (btn) { btn.disabled = false; btn.textContent = '→  Login'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Kirish'; }
   }
 
   async function submitOfflineLogin() {
-    const username = document.getElementById('offline-username')?.value?.trim();
     const password = document.getElementById('offline-password')?.value;
-    if (!username || !password) {
-      onOfflineRetry('Username va parol kiritilishi shart');
+    if (!password) {
+      onOfflineRetry('Parol kiritilishi shart');
       return;
     }
     const btn = document.getElementById('offline-submit-btn');
-    if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner" style="display:inline-block"></div> &nbsp; Checking...'; }
+    if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner" style="display:inline-block"></div> &nbsp; Tekshirilmoqda...'; }
     const row = document.getElementById('offline-status-row');
     if (row) row.style.display = 'none';
-    await callApi('offline_login', username, password);
+    await callApi('personal_offline_login', password);
   }
 
   /* ── Dev ─────────────────────────────────────────────────────── */
@@ -451,8 +584,15 @@ const App = (() => {
     updateTimer, updateFaceTimer,
     onQRExpired, setStatus,
     onBlocked, onAutolockWarning, onOfflineRetry,
+    onActivated, onSetupStatus, onSetupError,
+    onInternetLost, onInternetRestored,
+    onPersonalOfflineSet, onPersonalOfflineError,
     // called by HTML
+    showScreen,
     selectMethod,
+    showSetupOrg, showSetupPersonal,
+    submitOrgActivation, submitPersonalActivation,
+    submitOfflineSetup, skipOfflineSetup,
     startFaceWebcam, startFaceQR,
     startFingerQR,
     captureFrame, goBack,

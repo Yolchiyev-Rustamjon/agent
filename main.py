@@ -98,6 +98,13 @@ def main():
     # Doc 04 — auto-lock
     window.expose(api.start_autolock_monitor)
     window.expose(api.extend_session)
+    # Doc 02 — aktivatsiya
+    window.expose(api.activate_org)
+    window.expose(api.activate_personal)
+    window.expose(api.start_internet_monitor)
+    # Personal offline parol
+    window.expose(api.set_personal_offline_password)
+    window.expose(api.personal_offline_login)
 
     # Chromium kamera ruxsatlari
     data_dir = os.path.join(base_dir, ".webview_data")
