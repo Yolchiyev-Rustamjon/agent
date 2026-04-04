@@ -93,6 +93,11 @@ def main():
     window.expose(api.stop_finger_poll)
     window.expose(api.hide_lock)
     window.expose(api.dev_exit)
+    # Doc 06 — offline login
+    window.expose(api.offline_login)
+    # Doc 04 — auto-lock
+    window.expose(api.start_autolock_monitor)
+    window.expose(api.extend_session)
 
     # Chromium kamera ruxsatlari
     data_dir = os.path.join(base_dir, ".webview_data")

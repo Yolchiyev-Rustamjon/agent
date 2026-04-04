@@ -40,16 +40,25 @@ def save_offline_creds(username: str, password_hash: str):
 
 
 def verify_offline(username: str, password: str) -> bool:
-    """Kiritilgan parolni saqlangan hash bilan tekshiradi."""
+    """Kiritilgan parolni saqlangan hash bilan tekshiradi. Har urinish log yoziladi (doc 06)."""
+    import time
+    ts = int(time.time())
     if not has_offline_creds():
+        print(f"[offline] {ts} — urinish: {username} — offline creds yo'q")
         return False
     try:
         with open(OFFLINE_FILE) as f:
             data = json.load(f)
         if data.get("username", "").lower() != username.lower():
+            print(f"[offline] {ts} — MUVAFFAQIYATSIZ: {username} (username mos emas)")
             return False
-        # SHA-256 hash tekshirish
         ph = hashlib.sha256(password.encode()).hexdigest()
-        return hmac.compare_digest(ph, data.get("hash", ""))
-    except Exception:
+        result = hmac.compare_digest(ph, data.get("hash", ""))
+        if result:
+            print(f"[offline] {ts} — MUVAFFAQIYATLI: {username}")
+        else:
+            print(f"[offline] {ts} — MUVAFFAQIYATSIZ: {username} (parol noto'g'ri)")
+        return result
+    except Exception as e:
+        print(f"[offline] {ts} — xato: {e}")
         return False

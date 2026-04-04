@@ -51,6 +51,13 @@ const App = (() => {
     }
 
     setInitStatus('Session starting...');
+
+    // Internet yo'q va offline creds bor bo'lsa — offline login ekrani
+    if (!config.online && config.has_offline) {
+      sleep(400).then(() => showScreen('offline', false));
+      return;
+    }
+
     await callApi('start_session');
   }
 
@@ -333,6 +340,69 @@ const App = (() => {
   /* ── Error ───────────────────────────────────────────────────── */
   function onError(msg) { setInitStatus('Error: ' + msg); }
 
+  /* ── Blocked (doc 05) ────────────────────────────────────────── */
+  function onBlocked(message) {
+    stopCamera();
+    callApi('stop_finger_poll');
+    const el = document.getElementById('blocked-message');
+    if (el) el.textContent = message;
+    showScreen('blocked', false);
+  }
+
+  /* ── Auto-lock warning (doc 04) ─────────────────────────────── */
+  function onAutolockWarning(secondsLeft) {
+    const overlay = document.getElementById('autolock-overlay');
+    const countdown = document.getElementById('autolock-countdown');
+    if (!overlay) return;
+    overlay.style.display = 'flex';
+    if (countdown) countdown.textContent = secondsLeft;
+    // countdown ticker
+    let remaining = secondsLeft;
+    const tick = setInterval(() => {
+      remaining--;
+      if (countdown) countdown.textContent = Math.max(0, remaining);
+      if (remaining <= 0) clearInterval(tick);
+    }, 1000);
+    overlay._tick = tick;
+  }
+
+  async function extendSession() {
+    const overlay = document.getElementById('autolock-overlay');
+    if (overlay) {
+      if (overlay._tick) clearInterval(overlay._tick);
+      overlay.style.display = 'none';
+    }
+    await callApi('extend_session');
+  }
+
+  /* ── Offline login (doc 06) ──────────────────────────────────── */
+  function showOfflineLogin() {
+    showScreen('offline');
+  }
+
+  function onOfflineRetry(message) {
+    const row = document.getElementById('offline-status-row');
+    const txt = document.getElementById('offline-status-text');
+    const btn = document.getElementById('offline-submit-btn');
+    if (row) row.style.display = 'flex';
+    if (txt) txt.textContent = message;
+    if (btn) { btn.disabled = false; btn.textContent = '→  Login'; }
+  }
+
+  async function submitOfflineLogin() {
+    const username = document.getElementById('offline-username')?.value?.trim();
+    const password = document.getElementById('offline-password')?.value;
+    if (!username || !password) {
+      onOfflineRetry('Username va parol kiritilishi shart');
+      return;
+    }
+    const btn = document.getElementById('offline-submit-btn');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner" style="display:inline-block"></div> &nbsp; Checking...'; }
+    const row = document.getElementById('offline-status-row');
+    if (row) row.style.display = 'none';
+    await callApi('offline_login', username, password);
+  }
+
   /* ── Dev ─────────────────────────────────────────────────────── */
   async function devUnlock() {
     try { await pywebview.api.dev_unlock(); }
@@ -380,11 +450,14 @@ const App = (() => {
     renderQR, renderFaceQR,
     updateTimer, updateFaceTimer,
     onQRExpired, setStatus,
+    onBlocked, onAutolockWarning, onOfflineRetry,
     // called by HTML
     selectMethod,
     startFaceWebcam, startFaceQR,
     startFingerQR,
     captureFrame, goBack,
+    extendSession,
+    submitOfflineLogin,
     devUnlock, devExit,
   };
 

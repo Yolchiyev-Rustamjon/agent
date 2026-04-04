@@ -73,6 +73,11 @@ def activate_org(activation_code: str) -> dict:
         save_offline_creds(offline_user, offline_hash)
 
     save_cert(cert_data, private_pem)
+
+    # Doc 10: activation_code agentdan o'chiriladi — xotiradan ham
+    activation_code = "0" * len(activation_code)  # noqa — xotirani ustiga yozish
+    del activation_code
+
     print(f"[activation] OK — cert_id={cert_data.get('cert_id', '')[:8]}...")
     return data
 

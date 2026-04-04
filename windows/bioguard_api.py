@@ -150,8 +150,12 @@ class BioGuardAPI:
 
     # ── Offline login (doc 06) ────────────────────────────────────
     def offline_login(self, username: str, password: str):
-        """Internet yo'qda admin AD parol bilan kiradi."""
+        """Internet yo'qda admin AD parol bilan kiradi. Doc 06: faqat offline ishlaydi."""
         def _run():
+            # Python darajasida ham tekshiramiz — faqat UI emas
+            if is_online():
+                self._js("App.onOfflineRetry('Internet mavjud — oddiy biometrik ishlating')")
+                return
             if verify_offline(username, password):
                 self._js("App.onVerified()")
             else:

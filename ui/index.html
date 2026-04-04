@@ -250,6 +250,83 @@
     </div>
   </div>
 
+  <!-- OFFLINE LOGIN (doc 06) -->
+  <div id="screen-offline" class="screen">
+    <div class="card"><div class="corner-bl"></div>
+      <div class="card-inner">
+        <div class="card-title">Offline Mode</div>
+        <div class="card-heading">Admin Login</div>
+        <div class="card-sub font-mono">Internet unavailable — enter AD credentials</div>
+        <div class="divider"></div>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Username</div>
+            <input id="offline-username" type="text" autocomplete="off"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="domain\username" />
+          </div>
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Password</div>
+            <input id="offline-password" type="password" autocomplete="off"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="••••••••" />
+          </div>
+          <div class="status-row" id="offline-status-row" style="display:none">
+            <div class="status-indicator error" id="offline-indicator"></div>
+            <div class="status-text" id="offline-status-text"></div>
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:20px">
+          <button class="btn btn-primary" id="offline-submit-btn" onclick="App.submitOfflineLogin()">
+            → &nbsp; Login
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AUTOLOCK WARNING (doc 04) -->
+  <div id="autolock-overlay" style="display:none;position:fixed;inset:0;
+       background:rgba(4,8,18,0.85);z-index:9999;
+       display:none;align-items:center;justify-content:center">
+    <div class="card" style="max-width:380px;width:90%"><div class="corner-bl"></div>
+      <div class="card-inner" style="text-align:center;padding:40px 32px">
+        <div class="card-title">Auto-Lock</div>
+        <div class="card-heading" style="color:var(--amber)">Session Expiring</div>
+        <div class="card-sub font-mono" style="margin-top:8px">
+          Workstation will lock in
+        </div>
+        <div style="font-size:48px;font-weight:700;color:var(--amber);
+                    font-family:var(--font-mono);margin:16px 0"
+             id="autolock-countdown">30</div>
+        <div class="btn-row" style="justify-content:center;margin-top:8px">
+          <button class="btn btn-primary" onclick="App.extendSession()">
+            ↺ &nbsp; Continue Session
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BLOCKED -->
+  <div id="screen-blocked" class="screen">
+    <div class="card"><div class="corner-bl"></div>
+      <div class="card-inner" style="text-align:center;padding:48px 40px">
+        <div class="card-title">Access Denied</div>
+        <div class="card-heading" style="color:var(--red)">Account Blocked</div>
+        <div class="divider" style="margin-top:16px"></div>
+        <div class="card-sub font-mono" id="blocked-message" style="margin-top:16px;color:var(--red)"></div>
+        <div class="card-sub font-mono" style="margin-top:8px;opacity:0.5">
+          Contact IT support for assistance
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- SUCCESS -->
   <div id="screen-success" class="screen">
     <div class="card"><div class="corner-bl"></div>
