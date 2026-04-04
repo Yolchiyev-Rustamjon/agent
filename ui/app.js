@@ -115,15 +115,13 @@ const App = (() => {
   }
 
   async function submitOrgActivation() {
-    const token = document.getElementById('setup-org-token')?.value?.trim();
-    const code  = document.getElementById('setup-org-code')?.value?.trim();
-    if (!token) { onSetupError('Org Token kiritilishi shart'); return; }
-    if (!code)  { onSetupError('Activation Code kiritilishi shart'); return; }
+    const code = document.getElementById('setup-org-code')?.value?.trim();
+    if (!code) { onSetupError('Activation Code kiritilishi shart'); return; }
     const btn = document.getElementById('setup-org-btn');
     if (btn) { btn.disabled = true; }
     const status = document.getElementById('setup-org-status');
     if (status) status.style.display = 'none';
-    await callApi('activate_org', code, token);
+    await callApi('activate_org', code);
   }
 
   async function submitPersonalActivation() {

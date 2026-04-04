@@ -62,26 +62,15 @@
     </div>
   </div>
 
-  <!-- SETUP ORG: Org Token + Activation Code -->
+  <!-- SETUP ORG: Activation Code -->
   <div id="screen-setup-org" class="screen">
     <div class="card"><div class="corner-bl"></div>
       <div class="card-inner">
         <div class="card-title">Org Aktivatsiya</div>
-        <div class="card-heading">Tashkilot Ma'lumotlari</div>
-        <div class="card-sub font-mono">IT administrator bergan ma'lumotlarni kiriting</div>
+        <div class="card-heading">Activation Code</div>
+        <div class="card-sub font-mono">IT administrator bergan kodni kiriting</div>
         <div class="divider"></div>
         <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
-          <div>
-            <div class="screen-label" style="margin-bottom:4px">Org Token</div>
-            <input id="setup-org-token" type="password" autocomplete="off"
-              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
-                     border-radius:4px;padding:10px 14px;color:var(--text);
-                     font-family:var(--font-mono);font-size:13px;outline:none"
-              placeholder="Org admin tokenini kiriting" />
-            <div style="font-size:10px;color:var(--text-muted);margin-top:4px;letter-spacing:0.05em">
-              Tashkilotga tegishli maxfiy token — IT admin beradi
-            </div>
-          </div>
           <div>
             <div class="screen-label" style="margin-bottom:4px">Activation Code</div>
             <input id="setup-org-code" type="text" autocomplete="off"
@@ -91,7 +80,7 @@
                      letter-spacing:0.1em;text-transform:uppercase"
               placeholder="XXXX-XXXX-XXXX" />
             <div style="font-size:10px;color:var(--text-muted);margin-top:4px;letter-spacing:0.05em">
-              Bir martalik kod · 24 soat muddatli
+              Bir martalik kod · 24 soat muddatli · IT admin beradi
             </div>
           </div>
           <div id="setup-org-status" style="display:none">
@@ -105,6 +94,7 @@
           <button class="btn btn-primary" id="setup-org-btn" onclick="App.submitOrgActivation()">
             → &nbsp; Aktivatsiya
           </button>
+          <button class="btn btn-ghost btn-sm" onclick="App.showScreen('setup')">← Back</button>
         </div>
       </div>
     </div>

@@ -152,13 +152,13 @@ class BioGuardAPI:
             self._js("App.onQRExpired()")
 
     # ── Aktivatsiya (doc 02) ──────────────────────────────────────
-    def activate_org(self, activation_code: str, org_token: str):
-        """Org bilan aktivatsiya — org_token + activation_code orqali."""
+    def activate_org(self, activation_code: str):
+        """Org bilan aktivatsiya — faqat activation_code orqali."""
         def _run():
             try:
-                from core.activation import activate_org, ActivationError
+                from core.activation import activate_org
                 self._js("App.onSetupStatus('Serverga ulanmoqda...')")
-                activate_org(activation_code, org_token)
+                activate_org(activation_code)
                 self._js("App.onActivated()")
             except Exception as e:
                 self._js(f"App.onSetupError('{self._esc(str(e))}')")
