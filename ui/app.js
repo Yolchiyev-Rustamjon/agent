@@ -56,15 +56,20 @@ const App = (() => {
 
     setInitStatus('Session starting...');
 
-    // 2. Internet yo'q va personal offline parol bor → offline kirish
-    if (!config.online && config.has_personal_offline) {
-      sleep(400).then(() => showScreen('offline', false));
-      return;
-    }
-
-    // 3. Internet yo'q, offline parol ham yo'q → xabar
-    if (!config.online && !config.has_personal_offline) {
-      setInitStatus('Internet yo\'q. Offline parol o\'rnatilmagan. IT administratorga murojaat qiling.');
+    // 2. Internet yo'q — offline rejim
+    if (!config.online) {
+      // Org bilan → admin username + parol (adauth.tech)
+      if (config.has_offline) {
+        sleep(400).then(() => showScreen('offline-admin', false));
+        return;
+      }
+      // Orgsiz → faqat parol
+      if (config.has_personal_offline) {
+        sleep(400).then(() => showScreen('offline', false));
+        return;
+      }
+      // Hech qanday offline yo'q
+      setInitStatus('Internet yo\'q. IT administratorga murojaat qiling.');
       return;
     }
 
@@ -189,20 +194,20 @@ const App = (() => {
 
   /* ── Internet monitoring (doc 06) ────────────────────────────── */
   function onInternetLost() {
-    // Biometrik jarayonida internet uzildi
     stopCamera();
     callApi('stop_finger_poll');
-    if (config.has_personal_offline) {
+    if (config.has_offline) {
+      showScreen('offline-admin', false);
+    } else if (config.has_personal_offline) {
       showScreen('offline', false);
     } else {
-      setInitStatus('Internet uzildi. Offline parol o\'rnatilmagan. IT administratorga murojaat qiling.');
+      setInitStatus('Internet uzildi. IT administratorga murojaat qiling.');
       showScreen('init', false);
     }
   }
 
   function onInternetRestored() {
-    // Internet qaytdi — session qayta boshlash
-    if (currentScreen === 'offline' || currentScreen === 'init') {
+    if (currentScreen === 'offline' || currentScreen === 'offline-admin' || currentScreen === 'init') {
       setInitStatus('Internet qaytdi. Session tiklanmoqda...');
       showScreen('init', false);
       callApi('start_session');
@@ -508,19 +513,39 @@ const App = (() => {
   }
 
   /* ── Offline login (doc 06) ──────────────────────────────────── */
-  function showOfflineLogin() {
-    showScreen('offline');
-  }
-
   function onOfflineRetry(message) {
+    // Shaxsiy offline ekrani
     const row = document.getElementById('offline-status-row');
     const txt = document.getElementById('offline-status-text');
     const btn = document.getElementById('offline-submit-btn');
     if (row) row.style.display = 'flex';
     if (txt) txt.textContent = message;
     if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Kirish'; }
+    // Admin offline ekrani
+    const arow = document.getElementById('offline-admin-status-row');
+    const atxt = document.getElementById('offline-admin-status-text');
+    const abtn = document.getElementById('offline-admin-btn');
+    if (arow) arow.style.display = 'flex';
+    if (atxt) atxt.textContent = message;
+    if (abtn) { abtn.disabled = false; abtn.innerHTML = '→ &nbsp; Kirish'; }
   }
 
+  // Org admin — adauth.tech login/parol
+  async function submitAdminOfflineLogin() {
+    const username = document.getElementById('offline-admin-username')?.value?.trim();
+    const password = document.getElementById('offline-admin-password')?.value;
+    if (!username || !password) {
+      onOfflineRetry('Login va parol kiritilishi shart');
+      return;
+    }
+    const btn = document.getElementById('offline-admin-btn');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner" style="display:inline-block"></div> &nbsp; Tekshirilmoqda...'; }
+    const row = document.getElementById('offline-admin-status-row');
+    if (row) row.style.display = 'none';
+    await callApi('offline_login', username, password);
+  }
+
+  // Shaxsiy — foydalanuvchi o'zi o'rnatgan parol
   async function submitOfflineLogin() {
     const password = document.getElementById('offline-password')?.value;
     if (!password) {
@@ -596,6 +621,7 @@ const App = (() => {
     captureFrame, goBack,
     extendSession,
     submitOfflineLogin,
+    submitAdminOfflineLogin,
     devUnlock, devExit,
   };
 

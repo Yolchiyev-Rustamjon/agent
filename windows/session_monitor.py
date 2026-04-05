@@ -30,6 +30,13 @@ def relock_system():
     if not _relock_lock.acquire(blocking=False):
         return  # allaqachon relock jarayonida
     try:
+        # Device polling to'xtatamiz — session yopildi
+        try:
+            from core.device_poll import stop_device_poll
+            stop_device_poll()
+        except Exception:
+            pass
+
         # 1. Taskbarni DARHOL yashiramiz
         hide_taskbar()
         start_keyboard_block()

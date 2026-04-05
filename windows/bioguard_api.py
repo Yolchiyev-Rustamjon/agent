@@ -246,6 +246,35 @@ class BioGuardAPI:
         stop_autolock()
         self.start_autolock_monitor()
 
+    # ── Device polling (server blok tekshiruvi) ───────────────────
+    def start_device_poll(self):
+        """
+        Session ochiq paytda har 30 sek serverdan PC/user holat tekshiradi.
+        Admin veb paneldan bloklasa — darhol relock.
+        """
+        from core.device_poll import start_device_poll
+
+        def _on_relock(status: str):
+            from windows.session_monitor import relock_system
+            from core.device_poll import stop_device_poll
+            stop_device_poll()
+
+            # Foydalanuvchiga sabab ko'rsatish
+            if status == "blocked_device":
+                self._js("App.onBlocked('Bu qurilma administrator tomonidan o\\'chirildi')")
+            elif status == "blocked_user":
+                self._js("App.onBlocked('Hisobingiz administrator tomonidan bloklandi')")
+            elif status == "revoked":
+                self._js("App.onBlocked('PC sertifikati bekor qilindi. IT ga murojaat qiling')")
+            else:
+                self._js("App.onBlocked('Qurilma yoki hisob o\\'chirildi')")
+
+            # 2 sek ko'rsatib qulf
+            time.sleep(2)
+            threading.Thread(target=relock_system, daemon=True).start()
+
+        start_device_poll(_on_relock, interval=30)
+
     # ── Qulf ochish ───────────────────────────────────────────────
     def hide_lock(self):
         stop_keyboard_block()
@@ -254,6 +283,8 @@ class BioGuardAPI:
         destroy_overlays()
         self._window.hide()
         self.start_autolock_monitor()
+        # Session ochildi — server polling boshlash
+        self.start_device_poll()
 
     def dev_unlock(self):
         if DEV_MODE:

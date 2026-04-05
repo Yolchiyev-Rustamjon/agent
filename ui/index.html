@@ -423,6 +423,49 @@
   </div>
 
   <!-- OFFLINE LOGIN (doc 06) — personal parol bilan, istalgan PC dan -->
+  <!-- OFFLINE ADMIN (org bilan — adauth.tech login/parol) -->
+  <div id="screen-offline-admin" class="screen">
+    <div class="card"><div class="corner-bl"></div>
+      <div class="card-inner">
+        <div class="card-title">Offline Mode · Org</div>
+        <div class="card-heading">Admin Kirish</div>
+        <div class="card-sub font-mono">Internet yo'q — adauth.tech login ma'lumotlaringizni kiriting</div>
+        <div class="divider"></div>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Login (Email)</div>
+            <input id="offline-admin-username" type="text" autocomplete="off"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="admin@company.com" />
+          </div>
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Parol</div>
+            <input id="offline-admin-password" type="password" autocomplete="off"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="••••••••" />
+          </div>
+          <div class="status-row" id="offline-admin-status-row" style="display:none">
+            <div class="status-indicator error"></div>
+            <div class="status-text" id="offline-admin-status-text"></div>
+          </div>
+          <div style="font-size:10px;color:var(--text-muted);letter-spacing:0.05em">
+            adauth.tech saytiga kirish uchun ishlatiladigan login/parol
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:20px">
+          <button class="btn btn-primary" id="offline-admin-btn" onclick="App.submitAdminOfflineLogin()">
+            → &nbsp; Kirish
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OFFLINE PERSONAL (orgsiz — o'zi o'rnatgan parol) -->
   <div id="screen-offline" class="screen">
     <div class="card"><div class="corner-bl"></div>
       <div class="card-inner">

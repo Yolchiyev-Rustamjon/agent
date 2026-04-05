@@ -130,41 +130,41 @@ def set_personal_offline_password(password: str) -> bool:
 def verify_personal_offline(password: str) -> bool:
     """
     Personal offline parolni tekshiradi.
-    Avval server orqali (istalgan PC dan kira olsin), keyin local fallback.
+    Internet bor → server orqali (istalgan PC dan kira olsin).
+    Internet yo'q → to'g'ridan local hash tekshiruvi.
     """
     import time
+    from api.client import is_online
     ts = int(time.time())
 
     password_hash = hashlib.sha256(password.encode()).hexdigest()
 
-    # 1. Serverga so'rov — istalgan PC dan kira olsin
-    try:
-        payload = json.dumps({
-            "device_uuid":     DEVICE_UUID,
-            "offline_pw_hash": password_hash,
-        }).encode()
-        req = urllib.request.Request(
-            f"{API_BASE}/api/agent/offline/personal/verify/",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=8) as r:
-            result = json.loads(r.read())
-            verified = result.get("verified", False)
-            if verified:
-                print(f"[offline-personal] {ts} — server: MUVAFFAQIYATLI")
-                return True
-            else:
-                print(f"[offline-personal] {ts} — server: MUVAFFAQIYATSIZ")
-                return False
-    except urllib.error.URLError:
-        # Server yo'q — local tekshiramiz
-        pass
-    except Exception as e:
-        print(f"[offline-personal] {ts} — server xato: {e}")
+    # 1. Internet bor bo'lsa — server orqali tekshir
+    if is_online():
+        try:
+            payload = json.dumps({
+                "device_uuid":     DEVICE_UUID,
+                "offline_pw_hash": password_hash,
+            }).encode()
+            req = urllib.request.Request(
+                f"{API_BASE}/api/agent/offline/personal/verify/",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as r:
+                result = json.loads(r.read())
+                verified = result.get("verified", False)
+                if verified:
+                    print(f"[offline-personal] {ts} — server: MUVAFFAQIYATLI")
+                else:
+                    print(f"[offline-personal] {ts} — server: MUVAFFAQIYATSIZ")
+                return verified
+        except Exception as e:
+            print(f"[offline-personal] {ts} — server xato: {e}")
+            # Server xatosi bo'lsa local ga tush
 
-    # 2. Local fallback (faqat shu PC da)
+    # 2. Internet yo'q yoki server xatosi — local tekshiruv
     if not has_personal_offline():
         print(f"[offline-personal] {ts} — local creds yo'q")
         return False
