@@ -137,6 +137,7 @@ def do_uninstall():
         os.path.join(BIOGUARD_DIR, "personal_offline.json"),
         os.path.join(BIOGUARD_DIR, "disabled.flag"),
         os.path.join(BIOGUARD_DIR, "uuid.txt"),
+        os.path.join(BIOGUARD_DIR, "peers.json"),
     ]
     for f in files_to_delete:
         try:

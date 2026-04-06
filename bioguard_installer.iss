@@ -60,6 +60,10 @@ Filename: "{app}\{#MyAppExeName}"; \
   Description: "AD BioGuard ni hozir ishga tushirish"; \
   Flags: nowait postinstall skipifsilent runascurrentuser
 
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{userappdata}\ADBioGuard"
+
 [UninstallRun]
 Filename: "taskkill"; Parameters: "/f /im {#MyAppExeName}"; Flags: runhidden
 

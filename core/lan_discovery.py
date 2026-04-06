@@ -1,29 +1,36 @@
 """
-core/lan_discovery.py — LAN orqali barcha agentlarni topish
+core/lan_discovery.py — LAN orqali org PC larini topish
 
 Ishlash mantiq:
-  1. Subnet ni aniqlaydi (masalan 192.168.1.x)
-  2. Har bir IP ga port 7749 /status so'rov yuboradi (parallel)
-  3. Javob berganlarni ro'yxatga qo'shadi
-  4. Har 15 sek yangilab turadi
+  1. peers.json dan avvalgi PC lar yuklanadi
+  2. Broadcast (UDP 7748) xabarlarini tinglaydi — yangi PC lar qo'shiladi
+  3. Har 60 sek HTTP /status so'rovi bilan holatlar yangilanadi
+  4. org_slug filter — faqat bir xil org PC lari ko'rinadi
   5. Callback orqali UI ga xabar beradi
 """
 
+import json
+import os
 import socket
 import threading
 import time
 import urllib.request
-import json
 
-LAN_PORT     = 7749
-SCAN_TIMEOUT = 0.5      # har bir IP uchun kutish (sek)
-REFRESH_SEC  = 15       # ro'yxatni yangilash intervali
+LAN_PORT       = 7749
+BROADCAST_PORT = 7748
+REFRESH_SEC    = 60
+PEER_TIMEOUT   = 300  # 5 daqiqa ko'rinmasa — offline deb belgilanadi
 
-_devices: dict = {}     # ip → device_info
-_running = False
-_lock    = threading.Lock()
-_on_update = None       # callback(devices: dict)
+APPDATA    = os.environ.get("APPDATA", "")
+PEERS_FILE = os.path.join(APPDATA, "ADBioGuard", "peers.json")
 
+_devices   : dict = {}   # ip → device_info
+_running   = False
+_lock      = threading.Lock()
+_on_update = None
+
+
+# ── Yordamchi ─────────────────────────────────────────────────────────────
 
 def _get_local_ip() -> str:
     try:
@@ -36,21 +43,42 @@ def _get_local_ip() -> str:
         return "127.0.0.1"
 
 
-def _get_subnet_ips(local_ip: str) -> list[str]:
-    """192.168.1.5 → ['192.168.1.1', ..., '192.168.1.254']"""
-    parts = local_ip.rsplit(".", 1)
-    if len(parts) != 2:
-        return []
-    base = parts[0]
-    return [f"{base}.{i}" for i in range(1, 255)]
+def _get_org_slug() -> str:
+    try:
+        from core.cert import get_org_slug
+        return get_org_slug()
+    except Exception:
+        return ""
 
 
-def _check_ip(ip: str, admin_token: str) -> dict | None:
-    """Bitta IP ga so'rov yuboradi. Javob bo'lsa — device info qaytaradi."""
+def _load_peers() -> dict:
+    """peers.json dan avvalgi PC larni yuklaydi."""
+    if not os.path.exists(PEERS_FILE):
+        return {}
+    try:
+        with open(PEERS_FILE) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_peers(peers: dict):
+    try:
+        os.makedirs(os.path.dirname(PEERS_FILE), exist_ok=True)
+        with open(PEERS_FILE, "w") as f:
+            json.dump(peers, f)
+    except Exception:
+        pass
+
+
+# ── HTTP status tekshiruvi ────────────────────────────────────────────────
+
+def _fetch_status(ip: str) -> dict | None:
+    """Bitta IP ga HTTP /status so'rov yuboradi."""
     try:
         url = f"http://{ip}:{LAN_PORT}/status"
         req = urllib.request.Request(url, method="GET")
-        with urllib.request.urlopen(req, timeout=SCAN_TIMEOUT) as r:
+        with urllib.request.urlopen(req, timeout=2) as r:
             data = json.loads(r.read())
             data["ip"] = ip
             return data
@@ -58,60 +86,150 @@ def _check_ip(ip: str, admin_token: str) -> dict | None:
         return None
 
 
-def _scan_subnet(admin_token: str) -> dict:
-    """Butun subnetni parallel skanerlaydi."""
-    local_ip = _get_local_ip()
-    ips      = _get_subnet_ips(local_ip)
-    results  = {}
-    threads  = []
-    found    = {}
+def _refresh_all_statuses():
+    """Barcha saqlangan PC larning holatini yangilaydi."""
+    with _lock:
+        ips = list(_devices.keys())
+
+    my_ip  = _get_local_ip()
+    my_slug = _get_org_slug()
 
     def _worker(ip):
-        info = _check_ip(ip, admin_token)
+        if ip == my_ip:
+            return
+        info = _fetch_status(ip)
         if info:
-            found[ip] = info
+            # org_slug filtri
+            if my_slug and info.get("org_slug") != my_slug:
+                return
+            info["last_seen"] = int(time.time())
+            with _lock:
+                _devices[ip] = info
+        else:
+            # Javob bermadi — offline deb belgilaymiz
+            with _lock:
+                if ip in _devices:
+                    _devices[ip]["state"] = "offline"
 
-    for ip in ips:
-        t = threading.Thread(target=_worker, args=(ip,), daemon=True)
-        threads.append(t)
-        t.start()
-
-    # Hammasini kutamiz (timeout bilan)
+    threads = [threading.Thread(target=_worker, args=(ip,), daemon=True) for ip in ips]
     for t in threads:
-        t.join(timeout=SCAN_TIMEOUT + 0.2)
+        t.start()
+    for t in threads:
+        t.join(timeout=3)
 
-    return found
 
+# ── Broadcast tinglash ────────────────────────────────────────────────────
 
-def _discovery_loop(admin_token: str):
-    global _running, _devices
+def _broadcast_listener():
+    """Agentlarning UDP broadcast xabarlarini tinglaydi."""
+    global _devices
+    my_ip   = _get_local_ip()
+    my_slug = _get_org_slug()
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.settimeout(2)
+    try:
+        sock.bind(("", BROADCAST_PORT))
+    except Exception as e:
+        print(f"[lan-discovery] broadcast bind error: {e}")
+        return
+
     while _running:
-        found = _scan_subnet(admin_token)
-        with _lock:
-            _devices = found
-        if _on_update:
+        try:
+            data, addr = sock.recvfrom(4096)
+            sender_ip  = addr[0]
+            if sender_ip == my_ip:
+                continue
+
             try:
-                _on_update(dict(found))
+                info = json.loads(data.decode())
+                # org_slug filtri
+                if my_slug and info.get("org_slug") != my_slug:
+                    continue
+
+                info["ip"]        = sender_ip
+                info["last_seen"] = int(time.time())
+
+                with _lock:
+                    _devices[sender_ip] = info
+
+                # peers.json yangilash
+                peers = _load_peers()
+                peers[sender_ip] = info
+                _save_peers(peers)
+
+                if _on_update:
+                    try:
+                        _on_update(dict(_devices))
+                    except Exception:
+                        pass
+
             except Exception:
                 pass
-        # 15 sek kutamiz, lekin stop bo'lsa chiqamiz
+        except socket.timeout:
+            pass
+        except Exception as e:
+            if _running:
+                print(f"[lan-discovery] listener error: {e}")
+
+    sock.close()
+
+
+# ── Asosiy discovery loop ─────────────────────────────────────────────────
+
+def _discovery_loop():
+    global _running, _devices
+
+    # Avval peers.json dan yuklaymiz
+    saved = _load_peers()
+    my_slug = _get_org_slug()
+    now = int(time.time())
+
+    with _lock:
+        for ip, info in saved.items():
+            if my_slug and info.get("org_slug") != my_slug:
+                continue
+            # Eski (5 daqiqadan ko'p) bo'lsa offline deb belgilaymiz
+            if now - info.get("last_seen", 0) > PEER_TIMEOUT:
+                info["state"] = "offline"
+            _devices[ip] = info
+
+    if _on_update and _devices:
+        try:
+            _on_update(dict(_devices))
+        except Exception:
+            pass
+
+    # Broadcast listener alohida thread
+    threading.Thread(target=_broadcast_listener, daemon=True).start()
+
+    # Har 60 sek HTTP orqali holatlarni yangilash
+    while _running:
+        _refresh_all_statuses()
+        if _on_update:
+            with _lock:
+                snapshot = dict(_devices)
+            try:
+                _on_update(snapshot)
+            except Exception:
+                pass
+
         for _ in range(REFRESH_SEC * 10):
             if not _running:
                 return
             time.sleep(0.1)
 
 
+# ── Public API ────────────────────────────────────────────────────────────
+
 def start_discovery(on_update=None, admin_token: str = ""):
-    """Discovery ni boshlaydi. on_update(devices) — yangilanishda chaqiriladi."""
-    global _running, _on_update
+    global _running, _on_update, _devices
     stop_discovery()
     _on_update = on_update
+    _devices   = {}
     _running   = True
-    threading.Thread(
-        target=_discovery_loop,
-        args=(admin_token,),
-        daemon=True
-    ).start()
+    threading.Thread(target=_discovery_loop, daemon=True).start()
     print("[lan-discovery] started")
 
 
@@ -149,13 +267,11 @@ def send_command_all(cmd: str, admin_token: str) -> dict:
     with _lock:
         ips = list(_devices.keys())
 
-    threads = []
     def _worker(ip):
         results[ip] = send_command(ip, cmd, admin_token)
 
-    for ip in ips:
-        t = threading.Thread(target=_worker, args=(ip,), daemon=True)
-        threads.append(t)
+    threads = [threading.Thread(target=_worker, args=(ip,), daemon=True) for ip in ips]
+    for t in threads:
         t.start()
     for t in threads:
         t.join(timeout=6)

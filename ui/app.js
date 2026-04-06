@@ -115,8 +115,8 @@ const App = (() => {
 
   function onActivated() {
     showScreen('setup-success', false);
-    // 2s keyin offline parol o'rnatish ekraniga o't
-    sleep(2000).then(() => showScreen('setup-offline-pw', false));
+    // 2s keyin MAJBURIY admin parol o'rnatish ekraniga o't
+    sleep(2000).then(() => showScreen('setup-admin-pw', false));
   }
 
   async function submitOrgActivation() {
@@ -162,14 +162,8 @@ const App = (() => {
   }
 
   function onPersonalOfflineSet() {
-    // Parol saqlandi — session boshlash
-    sleep(600).then(async () => {
-      try {
-        const raw = await pywebview.api.get_config();
-        config = JSON.parse(raw);
-      } catch(e) {}
-      await callApi('start_session');
-    });
+    // Admin setup ekranidan kelsa — session boshlash
+    onAdminSetupDone();
   }
 
   function onPersonalOfflineError(msg) {
@@ -182,28 +176,21 @@ const App = (() => {
   }
 
   function skipOfflineSetup() {
-    // O'tkazib yuborsa — session boshlash
-    sleep(200).then(async () => {
-      try {
-        const raw = await pywebview.api.get_config();
-        config = JSON.parse(raw);
-      } catch(e) {}
-      await callApi('start_session');
-    });
+    // O'tkazib yuborish o'chirilgan — admin parol majburiy
+    console.warn('skipOfflineSetup disabled');
   }
 
   /* ── Internet monitoring (doc 06) ────────────────────────────── */
   function onInternetLost() {
     stopCamera();
     callApi('stop_finger_poll');
-    if (config.has_offline) {
-      showScreen('offline-admin', false);
-    } else if (config.has_personal_offline) {
-      showScreen('offline', false);
-    } else {
-      setInitStatus('Internet uzildi. IT administratorga murojaat qiling.');
-      showScreen('init', false);
-    }
+    // Lock ekranida qolamiz — PC ochilmaydi
+    // Admin Panel tugmasi lock ekranida paydo bo'ladi
+    setInitStatus('Internet uzildi. Admin panel orqali boshqaring.');
+    showScreen('init', false);
+    // Lock ekranida admin tugmasini ko'rsatamiz
+    const adminBtn = document.getElementById('lock-admin-btn');
+    if (adminBtn) adminBtn.style.display = 'flex';
   }
 
   function onInternetRestored() {
@@ -589,6 +576,40 @@ const App = (() => {
     showScreen('admin-login', false);
   }
 
+  // ── Admin parol o'rnatish (aktivatsiyadan keyin, majburiy) ──
+  async function submitAdminSetup() {
+    const pw1 = document.getElementById('admin-setup-pw')?.value;
+    const pw2 = document.getElementById('admin-setup-pw2')?.value;
+    const statusEl = document.getElementById('admin-setup-status');
+    const statusTx = document.getElementById('admin-setup-status-text');
+    const btn      = document.getElementById('admin-setup-btn');
+
+    if (!pw1 || pw1.length < 6) {
+      if (statusEl) statusEl.style.display = 'flex';
+      if (statusTx) statusTx.textContent = 'Parol kamida 6 ta belgi bo\'lishi kerak';
+      return;
+    }
+    if (pw1 !== pw2) {
+      if (statusEl) statusEl.style.display = 'flex';
+      if (statusTx) statusTx.textContent = 'Parollar mos emas';
+      return;
+    }
+    if (statusEl) statusEl.style.display = 'none';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner" style="display:inline-block"></div> &nbsp; Saqlanmoqda...'; }
+    await callApi('set_personal_offline_password', pw1);
+  }
+
+  function onAdminSetupDone() {
+    // Admin parol saqlandi — session boshlash
+    sleep(600).then(async () => {
+      try {
+        const raw = await pywebview.api.get_config();
+        config = JSON.parse(raw);
+      } catch(e) {}
+      await callApi('start_session');
+    });
+  }
+
   async function submitAdminPanelLogin() {
     const pw  = document.getElementById('admin-panel-pw')?.value;
     const btn = document.getElementById('admin-panel-btn');
@@ -690,15 +711,9 @@ const App = (() => {
   }
 
   async function lanCmdAll(cmd) {
+    // Uninstall LAN orqali qo'llab-quvvatlanmaydi — faqat internet orqali
     if (cmd === 'uninstall') {
-      const modal = document.getElementById('admin-confirm-modal');
-      const msg   = document.getElementById('admin-confirm-msg');
-      if (msg) msg.textContent = 'BARCHA PC lardan agentni o\'chirishni tasdiqlaysizmi?';
-      if (modal) {
-        modal.style.display = 'flex';
-        modal._ip  = '__all__';
-        modal._cmd = cmd;
-      }
+      console.warn('Uninstall LAN orqali mumkin emas');
       return;
     }
     await callApi('lan_command_all', cmd);
@@ -781,6 +796,7 @@ const App = (() => {
     submitAdminOfflineLogin,
     // Admin panel (called by HTML)
     showAdminLogin,
+    showScreen,
     submitAdminPanelLogin,
     lanCmd, lanCmdConfirm, lanCmdAll,
     adminConfirmYes, adminConfirmNo,

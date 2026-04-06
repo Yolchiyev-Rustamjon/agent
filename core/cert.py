@@ -161,6 +161,14 @@ def is_activated() -> bool:
     return load_cert() is not None
 
 
+def get_org_slug() -> str:
+    """Sertifikatdan org_slug qaytaradi. LAN broadcast va token uchun ishlatiladi."""
+    cert = load_cert()
+    if not cert:
+        return ""
+    return cert.get("org_slug", "")
+
+
 def sign_request(pc_id: str) -> dict:
     """
     Har so'rovga qo'shiladigan imzo (doc 10-bo'lim):

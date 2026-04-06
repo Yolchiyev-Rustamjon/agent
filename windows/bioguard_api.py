@@ -293,9 +293,10 @@ class BioGuardAPI:
         """Admin parolini tekshiradi va panel ochadi."""
         def _run():
             try:
-                from core.offline import verify_admin_password, get_admin_token
+                from core.offline import verify_admin_password
+                from core.lan_server import get_admin_token_full
                 if verify_admin_password(password):
-                    token = get_admin_token()
+                    token = get_admin_token_full()
                     self._admin_token = token
                     self._js(f"App.onAdminLoginOk('{self._esc(token)}')")
                 else:
