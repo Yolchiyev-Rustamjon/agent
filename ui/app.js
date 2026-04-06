@@ -205,6 +205,23 @@ const App = (() => {
   function goBack() {
     stopCamera();
     callApi('stop_finger_poll');
+
+    // Admin paneldan chiqsa — discovery to'xtatamiz, login ga qaytamiz
+    if (currentScreen === 'admin-panel') {
+      _adminToken = '';
+      const prev = screenStack.pop();
+      showScreen(prev || 'admin-login', false);
+      return;
+    }
+
+    // Admin login dan chiqsa — lock ekraniga qaytamiz (init yoki select)
+    if (currentScreen === 'admin-login') {
+      screenStack.length = 0;  // stackni tozalaymiz
+      const base = document.getElementById('screen-select')?.classList.contains('active') ? 'select' : 'init';
+      showScreen(base, false);
+      return;
+    }
+
     const prev = screenStack.pop();
     if (prev) showScreen(prev, false);
     else      showScreen('select', false);
@@ -573,7 +590,15 @@ const App = (() => {
   let _adminToken = '';
 
   function showAdminLogin() {
-    showScreen('admin-login', false);
+    // Ekran ochilganda eski holatni tozalaymiz
+    const pw  = document.getElementById('admin-panel-pw');
+    const btn = document.getElementById('admin-panel-btn');
+    const err = document.getElementById('admin-panel-error');
+    if (pw)  pw.value = '';
+    if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Kirish'; }
+    if (err) err.style.display = 'none';
+    // lock ekranidan chiqmasdan admin panel ochiladi — stack ga qo'shamiz
+    showScreen('admin-login', true);
   }
 
   // ── Admin parol o'rnatish (aktivatsiyadan keyin, majburiy) ──
@@ -622,7 +647,7 @@ const App = (() => {
 
   function onAdminLoginOk(token) {
     _adminToken = token;
-    showScreen('admin-panel', false);
+    showScreen('admin-panel', true);
     // Skanerlashni boshlash
     callApi('start_lan_scan');
     _renderDevices([]);
