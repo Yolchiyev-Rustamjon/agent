@@ -1,47 +1,97 @@
 """
 core/offline.py — Internet uzilganda offline kirish (doc 06-bo'lim)
 
+Hash algoritmi: PBKDF2-HMAC-SHA256, 100_000 iteration, 32-byte salt
+  → Rainbow table va brute-force ga qarshi himoya
+
 Org bilan (admin):
-  - Admin org admin credentials bilan kiradi (serverdan kelgan hash)
-  - Local da HMAC bilan tekshiriladi
-  - Internet kelsa → oddiy biometrik qayta yoqiladi
+  - Serverdan kelgan PBKDF2 hash saqlaydi
+  - Local da tekshiradi (internet shart emas)
 
 Orgsiz (personal):
-  - Foydalanuvchi o'zi offline parol o'rnatadi (agent setup da)
-  - Istalgan PC dan — parol kiritib kirish imkoni
-  - Server orqali verify qilinadi (offline parolni server tekshiradi)
-  - Agent o'chiriladi / biometriksiz ishlaydi
+  - Foydalanuvchi o'zi parol o'rnatadi
+  - Internet bor → server tekshiradi
+  - Internet yo'q → local PBKDF2 tekshiruvi
 """
 
 import os
 import json
 import hashlib
 import hmac
+import base64
+import secrets
 import urllib.request
 
 from core.config import API_BASE, DEVICE_UUID
 
-OFFLINE_FILE = os.path.join(os.environ.get("APPDATA", ""), "ADBioGuard", "offline.json")
-PERSONAL_OFFLINE_FILE = os.path.join(
-    os.environ.get("APPDATA", ""), "ADBioGuard", "personal_offline.json"
-)
+OFFLINE_FILE          = os.path.join(os.environ.get("APPDATA", ""), "ADBioGuard", "offline.json")
+PERSONAL_OFFLINE_FILE = os.path.join(os.environ.get("APPDATA", ""), "ADBioGuard", "personal_offline.json")
+
+PBKDF2_ITERATIONS = 100_000
+PBKDF2_DKLEN      = 32
 
 
-# ── Org admin offline creds (serverdan keladi) ─────────────────────────────
+# ── Hash yordamchi funksiyalar ─────────────────────────────────────────────
+
+def _hash_password(password: str, salt: bytes | None = None) -> tuple[str, str]:
+    """
+    PBKDF2-HMAC-SHA256 bilan parolni hashlaydi.
+    Qaytaradi: (hash_b64, salt_b64)
+    """
+    if salt is None:
+        salt = secrets.token_bytes(32)
+    dk = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt,
+        PBKDF2_ITERATIONS,
+        dklen=PBKDF2_DKLEN,
+    )
+    return base64.b64encode(dk).decode(), base64.b64encode(salt).decode()
+
+
+def _verify_password(password: str, stored_hash: str, stored_salt: str) -> bool:
+    """Kiritilgan parolni saqlangan PBKDF2 hash bilan tekshiradi."""
+    try:
+        salt = base64.b64decode(stored_salt)
+        expected, _ = _hash_password(password, salt)
+        return hmac.compare_digest(expected, stored_hash)
+    except Exception:
+        return False
+
+
+def _is_legacy_sha256(stored: dict) -> bool:
+    """Eski SHA-256 formatmi? (salt yo'q)"""
+    return "salt" not in stored
+
+
+def _verify_legacy(password: str, stored_hash: str) -> bool:
+    """Eski SHA-256 hash tekshiruvi — migration uchun."""
+    ph = hashlib.sha256(password.encode()).hexdigest()
+    return hmac.compare_digest(ph, stored_hash)
+
+
+# ── Org admin offline creds (serverdan keladi) ────────────────────────────
 
 def has_offline_creds() -> bool:
-    """Offline credentials (org admin) saqlangan?"""
     return os.path.exists(OFFLINE_FILE)
 
 
-def save_offline_creds(username: str, password_hash: str):
+def save_offline_creds(username: str, password_hash: str, password_salt: str = ""):
     """
-    Serverdan kelgan admin parol hash ini saqlaydi.
-    Faqat internet yo'qda ishlatiladi.
+    Serverdan kelgan admin hash ni saqlaydi.
+    Server PBKDF2 yuborsa — salt ham keladi.
+    Eski server SHA-256 yuborsa — migration qilinadi (salt bo'sh).
     """
     os.makedirs(os.path.dirname(OFFLINE_FILE), exist_ok=True)
+    data = {
+        "type":     "org_admin",
+        "username": username,
+        "hash":     password_hash,
+        "salt":     password_salt,   # bo'sh bo'lsa → eski SHA-256 format
+    }
     with open(OFFLINE_FILE, "w") as f:
-        json.dump({"type": "org_admin", "username": username, "hash": password_hash}, f)
+        json.dump(data, f)
     try:
         os.chmod(OFFLINE_FILE, 0o600)
     except Exception:
@@ -49,55 +99,128 @@ def save_offline_creds(username: str, password_hash: str):
 
 
 def verify_offline(username: str, password: str) -> bool:
-    """
-    Org admin: kiritilgan parolni saqlangan hash bilan tekshiradi.
-    Har urinish log yoziladi (doc 06).
-    """
+    """Org admin offline kirish tekshiruvi. Har urinish loglanadi."""
     import time
     ts = int(time.time())
+
     if not has_offline_creds():
-        print(f"[offline] {ts} — urinish: {username} — offline creds yo'q")
+        print(f"[offline] {ts} — {username} — creds yo'q")
         return False
+
     try:
         with open(OFFLINE_FILE) as f:
             data = json.load(f)
+
         if data.get("username", "").lower() != username.lower():
-            print(f"[offline] {ts} — MUVAFFAQIYATSIZ: {username} (username mos emas)")
+            print(f"[offline] {ts} — XATO: username mos emas")
             return False
-        ph = hashlib.sha256(password.encode()).hexdigest()
-        result = hmac.compare_digest(ph, data.get("hash", ""))
-        if result:
-            print(f"[offline] {ts} — MUVAFFAQIYATLI: {username}")
+
+        stored_hash = data.get("hash", "")
+        stored_salt = data.get("salt", "")
+
+        # Eski SHA-256 format (server hali yangilanmagan)
+        if _is_legacy_sha256(data) or not stored_salt:
+            result = _verify_legacy(password, stored_hash)
+            algo = "SHA-256 (legacy)"
         else:
-            print(f"[offline] {ts} — MUVAFFAQIYATSIZ: {username} (parol noto'g'ri)")
+            result = _verify_password(password, stored_hash, stored_salt)
+            algo = "PBKDF2"
+
+        if result:
+            print(f"[offline] {ts} — MUVAFFAQIYATLI: {username} ({algo})")
+        else:
+            print(f"[offline] {ts} — XATO: parol noto'g'ri ({algo})")
         return result
+
     except Exception as e:
         print(f"[offline] {ts} — xato: {e}")
         return False
 
 
-# ── Personal offline access — foydalanuvchi o'zi parol belgilaydi ──────────
+# ── Admin token (LAN autentifikatsiya uchun) ──────────────────────────────
+
+def get_admin_token() -> str:
+    """
+    LAN server uchun admin token.
+    offline.json dagi hash + salt ning PBKDF2 derived key birinchi 16 byte hex.
+    """
+    if not has_offline_creds():
+        return ""
+    try:
+        with open(OFFLINE_FILE) as f:
+            data = json.load(f)
+        stored_hash = data.get("hash", "")
+        # Hash string ning birinchi 32 belgisi — token sifatida ishlatiladi
+        return stored_hash[:32] if stored_hash else ""
+    except Exception:
+        return ""
+
+
+def verify_admin_password(password: str) -> bool:
+    """
+    Admin panel login uchun parol tekshiruvi.
+    Org offline hash yoki personal offline hash bilan tekshiradi.
+    """
+    # 1. Org admin
+    if has_offline_creds():
+        try:
+            with open(OFFLINE_FILE) as f:
+                data = json.load(f)
+            stored_hash = data.get("hash", "")
+            stored_salt = data.get("salt", "")
+            if stored_salt:
+                if _verify_password(password, stored_hash, stored_salt):
+                    return True
+            else:
+                if _verify_legacy(password, stored_hash):
+                    return True
+        except Exception:
+            pass
+
+    # 2. Personal offline
+    if has_personal_offline():
+        try:
+            with open(PERSONAL_OFFLINE_FILE) as f:
+                data = json.load(f)
+            stored_hash = data.get("hash", "")
+            stored_salt = data.get("salt", "")
+            if stored_salt:
+                if _verify_password(password, stored_hash, stored_salt):
+                    return True
+            else:
+                if _verify_legacy(password, stored_hash):
+                    return True
+        except Exception:
+            pass
+
+    return False
+
+
+# ── Personal offline (foydalanuvchi o'zi o'rnatadi) ───────────────────────
 
 def has_personal_offline() -> bool:
-    """Foydalanuvchi personal offline parol o'rnatganmi?"""
     return os.path.exists(PERSONAL_OFFLINE_FILE)
 
 
 def set_personal_offline_password(password: str) -> bool:
     """
-    Foydalanuvchi o'zi offline kirish uchun parol o'rnatadi.
-    Serverga ham yuboriladi — istalgan PC dan kirish uchun.
+    PBKDF2 bilan hashlaydi va saqlaydi.
+    Serverga ham yuboradi (istalgan PC dan kirish uchun).
     """
     if not password or len(password) < 6:
         raise ValueError("Parol kamida 6 ta belgi bo'lishi kerak")
 
-    password_hash = hashlib.sha256(password.encode()).hexdigest()
+    pw_hash, pw_salt = _hash_password(password)
 
-    # Serverga ham yuboramiz — istalgan PC dan verify qilish uchun
+    # Serverga yuborish — istalgan PC dan verify qilsin
+    # Server ham PBKDF2 formatini qabul qilishi kerak
     try:
         payload = json.dumps({
-            "device_uuid":     DEVICE_UUID,
-            "offline_pw_hash": password_hash,
+            "device_uuid":      DEVICE_UUID,
+            "offline_pw_hash":  pw_hash,
+            "offline_pw_salt":  pw_salt,
+            "algo":             "pbkdf2_sha256",
+            "iterations":       PBKDF2_ITERATIONS,
         }).encode()
         req = urllib.request.Request(
             f"{API_BASE}/api/agent/offline/personal/set/",
@@ -110,41 +233,50 @@ def set_personal_offline_password(password: str) -> bool:
             if not result.get("ok"):
                 raise Exception(result.get("detail", "Server rad etdi"))
     except urllib.error.URLError:
-        # Internet yo'q — faqat local saqlaymiz
-        pass
+        pass  # Internet yo'q — faqat local
+    except Exception as e:
+        print(f"[offline-personal] server xato: {e}")
 
     # Local saqlash
     os.makedirs(os.path.dirname(PERSONAL_OFFLINE_FILE), exist_ok=True)
     with open(PERSONAL_OFFLINE_FILE, "w") as f:
-        json.dump({"hash": password_hash}, f)
+        json.dump({
+            "hash":       pw_hash,
+            "salt":       pw_salt,
+            "algo":       "pbkdf2_sha256",
+            "iterations": PBKDF2_ITERATIONS,
+        }, f)
     try:
         os.chmod(PERSONAL_OFFLINE_FILE, 0o600)
     except Exception:
         pass
 
     import time
-    print(f"[offline-personal] {int(time.time())} — parol o'rnatildi")
+    print(f"[offline-personal] {int(time.time())} — PBKDF2 parol o'rnatildi")
     return True
 
 
 def verify_personal_offline(password: str) -> bool:
     """
-    Personal offline parolni tekshiradi.
-    Internet bor → server orqali (istalgan PC dan kira olsin).
-    Internet yo'q → to'g'ridan local hash tekshiruvi.
+    Internet bor → server tekshiradi.
+    Internet yo'q → local PBKDF2 tekshiruvi.
     """
     import time
     from api.client import is_online
     ts = int(time.time())
 
-    password_hash = hashlib.sha256(password.encode()).hexdigest()
+    pw_hash_sha256 = hashlib.sha256(password.encode()).hexdigest()  # eski server uchun
 
-    # 1. Internet bor bo'lsa — server orqali tekshir
+    # 1. Internet bor — server tekshirsin
     if is_online():
         try:
+            # Yangi format yuboramiz — server qaysi formatni tushunishiga qarab ishlaydi
+            pw_hash_pbkdf2, pw_salt = _hash_password(password)
             payload = json.dumps({
-                "device_uuid":     DEVICE_UUID,
-                "offline_pw_hash": password_hash,
+                "device_uuid":      DEVICE_UUID,
+                "offline_pw_hash":  pw_hash_sha256,   # eski server uchun
+                "offline_pw_hash2": pw_hash_pbkdf2,   # yangi server uchun
+                "offline_pw_salt":  pw_salt,
             }).encode()
             req = urllib.request.Request(
                 f"{API_BASE}/api/agent/offline/personal/verify/",
@@ -155,16 +287,12 @@ def verify_personal_offline(password: str) -> bool:
             with urllib.request.urlopen(req, timeout=8) as r:
                 result = json.loads(r.read())
                 verified = result.get("verified", False)
-                if verified:
-                    print(f"[offline-personal] {ts} — server: MUVAFFAQIYATLI")
-                else:
-                    print(f"[offline-personal] {ts} — server: MUVAFFAQIYATSIZ")
+                print(f"[offline-personal] {ts} — server: {'OK' if verified else 'XATO'}")
                 return verified
         except Exception as e:
             print(f"[offline-personal] {ts} — server xato: {e}")
-            # Server xatosi bo'lsa local ga tush
 
-    # 2. Internet yo'q yoki server xatosi — local tekshiruv
+    # 2. Internet yo'q — local PBKDF2
     if not has_personal_offline():
         print(f"[offline-personal] {ts} — local creds yo'q")
         return False
@@ -172,12 +300,21 @@ def verify_personal_offline(password: str) -> bool:
     try:
         with open(PERSONAL_OFFLINE_FILE) as f:
             data = json.load(f)
-        result = hmac.compare_digest(password_hash, data.get("hash", ""))
-        if result:
-            print(f"[offline-personal] {ts} — local: MUVAFFAQIYATLI")
+
+        stored_hash = data.get("hash", "")
+        stored_salt = data.get("salt", "")
+
+        # Eski SHA-256 format
+        if not stored_salt:
+            result = _verify_legacy(password, stored_hash)
+            algo = "SHA-256 (legacy)"
         else:
-            print(f"[offline-personal] {ts} — local: MUVAFFAQIYATSIZ")
+            result = _verify_password(password, stored_hash, stored_salt)
+            algo = "PBKDF2"
+
+        print(f"[offline-personal] {ts} — local {'OK' if result else 'XATO'} ({algo})")
         return result
+
     except Exception as e:
         print(f"[offline-personal] {ts} — local xato: {e}")
         return False

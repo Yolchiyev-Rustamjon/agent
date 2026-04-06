@@ -468,12 +468,33 @@ const App = (() => {
     document.getElementById('success-method').textContent =
       'Authenticated via ' + label.toUpperCase();
 
+    // BUG FIX: animatsiyani force-restart qilamiz
+    const bar  = document.querySelector('#screen-success .success-bar');
+    const ring = document.querySelector('#screen-success .success-ring');
+    if (bar) {
+      bar.style.animation = 'none';
+      bar.offsetHeight;   // reflow
+      bar.style.animation = '';
+    }
+    if (ring) {
+      ring.style.animation = 'none';
+      ring.offsetHeight;
+      ring.style.animation = '';
+    }
+
     showScreen('success', false);
 
-    // 2.5s keyin lock screen yashirinadi — overlay (o'yin) davom etaveradi
-    sleep(2500).then(() => callApi('hide_lock'));
+    // BUG FIX: setTimeout ishlatamiz — sleep+then zanjiriga bog'liq emas
+    let _hideCalled = false;
+    const _doHide = () => {
+      if (_hideCalled) return;
+      _hideCalled = true;
+      callApi('hide_lock');
+    };
+    setTimeout(_doHide, 2500);
+    // Fallback — 4s da ham chaqirilmagan bo'lsa
+    setTimeout(_doHide, 4000);
   }
-
   /* ── Error ───────────────────────────────────────────────────── */
   function onError(msg) { setInitStatus('Error: ' + msg); }
 
@@ -559,6 +580,139 @@ const App = (() => {
     await callApi('personal_offline_login', password);
   }
 
+  /* ══════════════════════════════════════════════════════════════
+     ADMIN PANEL
+  ══════════════════════════════════════════════════════════════ */
+  let _adminToken = '';
+
+  function showAdminLogin() {
+    showScreen('admin-login', false);
+  }
+
+  async function submitAdminPanelLogin() {
+    const pw  = document.getElementById('admin-panel-pw')?.value;
+    const btn = document.getElementById('admin-panel-btn');
+    const err = document.getElementById('admin-panel-error');
+    if (!pw) { if (err) { err.style.display='flex'; err.querySelector('.status-text').textContent='Parol kiritilishi shart'; } return; }
+    if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner" style="display:inline-block"></div> &nbsp; Tekshirilmoqda...'; }
+    if (err) err.style.display = 'none';
+    await callApi('admin_login', pw);
+  }
+
+  function onAdminLoginOk(token) {
+    _adminToken = token;
+    showScreen('admin-panel', false);
+    // Skanerlashni boshlash
+    callApi('start_lan_scan');
+    _renderDevices([]);
+  }
+
+  function onAdminLoginFail(msg) {
+    const btn = document.getElementById('admin-panel-btn');
+    const err = document.getElementById('admin-panel-error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Kirish'; }
+    if (err) { err.style.display = 'flex'; err.querySelector('.status-text').textContent = msg; }
+  }
+
+  function onLanDevicesUpdate(raw) {
+    try {
+      const devices = JSON.parse(raw);
+      _renderDevices(devices);
+    } catch(e) {}
+  }
+
+  function _stateLabel(state) {
+    if (state === 'locked')   return { text: 'LOCKED',   color: 'var(--red)',    dot: '🔴' };
+    if (state === 'unlocked') return { text: 'ACTIVE',   color: 'var(--green)',  dot: '🟢' };
+    if (state === 'disabled') return { text: 'DISABLED', color: 'var(--amber)',  dot: '🟡' };
+    return                           { text: 'OFFLINE',  color: 'var(--text-muted)', dot: '⚫' };
+  }
+
+  function _renderDevices(devices) {
+    const list = document.getElementById('admin-device-list');
+    const cnt  = document.getElementById('admin-device-count');
+    if (!list) return;
+    if (cnt) cnt.textContent = `${devices.length} ta qurilma`;
+
+    if (devices.length === 0) {
+      list.innerHTML = `<div style="text-align:center;padding:32px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px;letter-spacing:0.1em">
+        <div class="spinner" style="margin:0 auto 12px"></div>
+        LAN skanerlanyapti...</div>`;
+      return;
+    }
+
+    list.innerHTML = devices.map(d => {
+      const s = _stateLabel(d.state || 'offline');
+      return `
+      <div class="admin-device-row" id="dev-${d.ip?.replace(/\./g,'-')}">
+        <div class="admin-device-info">
+          <div class="admin-device-name">${d.pc_name || d.ip}</div>
+          <div class="admin-device-meta font-mono">${d.ip} &nbsp;·&nbsp; ${d.username || ''}</div>
+        </div>
+        <div class="admin-device-state" style="color:${s.color}">${s.dot} ${s.text}</div>
+        <div class="admin-device-actions">
+          ${d.state === 'disabled'
+            ? `<button class="btn btn-sm btn-ghost" onclick="App.lanCmd('${d.ip}','enable')">▶ Enable</button>`
+            : `<button class="btn btn-sm btn-ghost" onclick="App.lanCmd('${d.ip}','disable')">⏸ Disable</button>`
+          }
+          <button class="btn btn-sm btn-danger" onclick="App.lanCmdConfirm('${d.ip}','uninstall','${d.pc_name || d.ip}')">✕ Uninstall</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  async function lanCmd(ip, cmd) {
+    await callApi('lan_command', ip, cmd);
+  }
+
+  function lanCmdConfirm(ip, cmd, name) {
+    const modal = document.getElementById('admin-confirm-modal');
+    const msg   = document.getElementById('admin-confirm-msg');
+    if (msg) msg.textContent = `"${name}" PC dan agentni to'liq o'chirishni tasdiqlaysizmi?`;
+    if (modal) {
+      modal.style.display = 'flex';
+      modal._ip  = ip;
+      modal._cmd = cmd;
+    }
+  }
+
+  async function adminConfirmYes() {
+    const modal = document.getElementById('admin-confirm-modal');
+    if (modal) {
+      modal.style.display = 'none';
+      await callApi('lan_command', modal._ip, modal._cmd);
+    }
+  }
+
+  function adminConfirmNo() {
+    const modal = document.getElementById('admin-confirm-modal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  async function lanCmdAll(cmd) {
+    if (cmd === 'uninstall') {
+      const modal = document.getElementById('admin-confirm-modal');
+      const msg   = document.getElementById('admin-confirm-msg');
+      if (msg) msg.textContent = 'BARCHA PC lardan agentni o\'chirishni tasdiqlaysizmi?';
+      if (modal) {
+        modal.style.display = 'flex';
+        modal._ip  = '__all__';
+        modal._cmd = cmd;
+      }
+      return;
+    }
+    await callApi('lan_command_all', cmd);
+  }
+
+  function onLanCommandResult(ip, cmd, ok) {
+    console.log(`[lan] ${ip} → ${cmd}: ${ok}`);
+    // UI dagi holat yangilanadi — discovery o'zi yangilaydi
+  }
+
+  function onLanCommandAllResult(raw) {
+    console.log('[lan] all result:', raw);
+  }
+
   /* ── Dev ─────────────────────────────────────────────────────── */
   async function devUnlock() {
     try { await pywebview.api.dev_unlock(); }
@@ -610,6 +764,9 @@ const App = (() => {
     onActivated, onSetupStatus, onSetupError,
     onInternetLost, onInternetRestored,
     onPersonalOfflineSet, onPersonalOfflineError,
+    // Admin panel (called by Python)
+    onAdminLoginOk, onAdminLoginFail,
+    onLanDevicesUpdate, onLanCommandResult, onLanCommandAllResult,
     // called by HTML
     showScreen,
     selectMethod,
@@ -622,6 +779,11 @@ const App = (() => {
     extendSession,
     submitOfflineLogin,
     submitAdminOfflineLogin,
+    // Admin panel (called by HTML)
+    showAdminLogin,
+    submitAdminPanelLogin,
+    lanCmd, lanCmdConfirm, lanCmdAll,
+    adminConfirmYes, adminConfirmNo,
     devUnlock, devExit,
   };
 

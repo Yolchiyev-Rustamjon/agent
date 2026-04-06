@@ -30,6 +30,8 @@ from windows.overlay import create_overlays, destroy_overlays
 from windows.session_monitor import start_session_monitor
 import windows.session_monitor as _sm
 
+from core.lan_server import start_lan_server
+
 
 def main():
     hide_taskbar()
@@ -78,6 +80,8 @@ def main():
 
     def _on_shown():
         start_fullscreen_monitor(px, py, pw, ph)
+        from core.disable_manager import set_lock_state
+        set_lock_state("locked")
 
     window.events.closed += _on_closed
     window.events.shown  += _on_shown
@@ -105,6 +109,16 @@ def main():
     # Personal offline parol
     window.expose(api.set_personal_offline_password)
     window.expose(api.personal_offline_login)
+
+    # Admin panel (LAN)
+    window.expose(api.admin_login)
+    window.expose(api.get_lan_devices)
+    window.expose(api.start_lan_scan)
+    window.expose(api.lan_command)
+    window.expose(api.lan_command_all)
+
+    # LAN server — boshqa agentlardan buyruq qabul qilish uchun
+    start_lan_server()
 
     # Chromium kamera ruxsatlari
     data_dir = os.path.join(base_dir, ".webview_data")

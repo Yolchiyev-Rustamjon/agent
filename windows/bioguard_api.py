@@ -282,9 +282,74 @@ class BioGuardAPI:
         show_taskbar()
         destroy_overlays()
         self._window.hide()
+        from core.disable_manager import set_lock_state
+        set_lock_state("unlocked")
         self.start_autolock_monitor()
         # Session ochildi — server polling boshlash
         self.start_device_poll()
+
+    # ── Admin panel ───────────────────────────────────────────────
+    def admin_login(self, password: str):
+        """Admin parolini tekshiradi va panel ochadi."""
+        def _run():
+            try:
+                from core.offline import verify_admin_password, get_admin_token
+                if verify_admin_password(password):
+                    token = get_admin_token()
+                    self._admin_token = token
+                    self._js(f"App.onAdminLoginOk('{self._esc(token)}')")
+                else:
+                    self._js("App.onAdminLoginFail('Parol noto\\'g\\'ri')")
+            except Exception as e:
+                self._js(f"App.onAdminLoginFail('{self._esc(str(e))}')")
+        threading.Thread(target=_run, daemon=True).start()
+
+    def get_lan_devices(self) -> str:
+        """Topilgan LAN PC lar ro'yxatini qaytaradi."""
+        try:
+            from core.lan_discovery import get_devices
+            return json.dumps(list(get_devices().values()))
+        except Exception:
+            return "[]"
+
+    def start_lan_scan(self):
+        """LAN skanerlashni boshlaydi va natijalarni UI ga yuboradi."""
+        def _on_update(devices: dict):
+            data = json.dumps(list(devices.values()))
+            escaped = data.replace("'", "\\'").replace("\n", " ")
+            self._js(f"App.onLanDevicesUpdate('{escaped}')")
+
+        def _run():
+            from core.lan_discovery import start_discovery
+            token = getattr(self, '_admin_token', '')
+            start_discovery(on_update=_on_update, admin_token=token)
+
+        threading.Thread(target=_run, daemon=True).start()
+
+    def lan_command(self, ip: str, cmd: str):
+        """Bitta PC ga LAN buyruq yuboradi."""
+        def _run():
+            try:
+                from core.lan_discovery import send_command
+                token = getattr(self, '_admin_token', '')
+                ok = send_command(ip, cmd, token)
+                self._js(f"App.onLanCommandResult('{ip}', '{cmd}', {'true' if ok else 'false'})")
+            except Exception as e:
+                self._js(f"App.onLanCommandResult('{ip}', '{cmd}', false)")
+        threading.Thread(target=_run, daemon=True).start()
+
+    def lan_command_all(self, cmd: str):
+        """Barcha topilgan PC larga buyruq yuboradi."""
+        def _run():
+            try:
+                from core.lan_discovery import send_command_all
+                token = getattr(self, '_admin_token', '')
+                results = send_command_all(cmd, token)
+                data = json.dumps(results)
+                self._js(f"App.onLanCommandAllResult('{self._esc(data)}')")
+            except Exception as e:
+                self._js(f"App.onLanCommandAllResult('{{}}')")
+        threading.Thread(target=_run, daemon=True).start()
 
     def dev_unlock(self):
         if DEV_MODE:

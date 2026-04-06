@@ -752,3 +752,81 @@ body::after {
   cursor: not-allowed;
   pointer-events: none;
 }
+/* ── Admin panel ──────────────────────────────────────────────── */
+
+.admin-panel-card {
+  max-width: 720px;
+  width: 96%;
+}
+
+.admin-device-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: rgba(0,194,255,0.03);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  transition: background 0.2s;
+}
+
+.admin-device-row:hover {
+  background: rgba(0,194,255,0.07);
+}
+
+.admin-device-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-device-name {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-device-meta {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  letter-spacing: 0.05em;
+}
+
+.admin-device-state {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  min-width: 90px;
+  text-align: center;
+}
+
+.admin-device-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-danger {
+  background: rgba(255,60,60,0.12);
+  color: var(--red);
+  border: 1px solid rgba(255,60,60,0.3);
+}
+
+.btn-danger:hover {
+  background: rgba(255,60,60,0.22);
+  border-color: var(--red);
+}
+
+/* ── Success animatsiya reset fix ─────────────────────────────── */
+#screen-success .success-bar {
+  animation: fill-bar 1.4s 0.3s var(--ease-out) forwards;
+}
+
+#screen-success .success-ring {
+  animation: success-in 0.4s var(--ease-out) both;
+}
