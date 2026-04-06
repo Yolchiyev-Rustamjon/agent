@@ -204,38 +204,13 @@ def has_personal_offline() -> bool:
 
 def set_personal_offline_password(password: str) -> bool:
     """
-    PBKDF2 bilan hashlaydi va saqlaydi.
-    Serverga ham yuboradi (istalgan PC dan kirish uchun).
+    PBKDF2 bilan hashlaydi va local saqlaydi.
+    Admin parol — faqat local, serverga yuborilmaydi.
     """
     if not password or len(password) < 6:
         raise ValueError("Parol kamida 6 ta belgi bo'lishi kerak")
 
     pw_hash, pw_salt = _hash_password(password)
-
-    # Serverga yuborish — istalgan PC dan verify qilsin
-    # Server ham PBKDF2 formatini qabul qilishi kerak
-    try:
-        payload = json.dumps({
-            "device_uuid":      DEVICE_UUID,
-            "offline_pw_hash":  pw_hash,
-            "offline_pw_salt":  pw_salt,
-            "algo":             "pbkdf2_sha256",
-            "iterations":       PBKDF2_ITERATIONS,
-        }).encode()
-        req = urllib.request.Request(
-            f"{API_BASE}/api/agent/offline/personal/set/",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=10) as r:
-            result = json.loads(r.read())
-            if not result.get("ok"):
-                raise Exception(result.get("detail", "Server rad etdi"))
-    except urllib.error.URLError:
-        pass  # Internet yo'q — faqat local
-    except Exception as e:
-        print(f"[offline-personal] server xato: {e}")
 
     # Local saqlash
     os.makedirs(os.path.dirname(PERSONAL_OFFLINE_FILE), exist_ok=True)
