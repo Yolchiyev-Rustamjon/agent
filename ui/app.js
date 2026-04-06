@@ -788,6 +788,7 @@ const App = (() => {
     showSetupOrg, showSetupPersonal,
     submitOrgActivation, submitPersonalActivation,
     submitOfflineSetup, skipOfflineSetup,
+    submitAdminSetup,
     startFaceWebcam, startFaceQR,
     startFingerQR,
     captureFrame, goBack,
