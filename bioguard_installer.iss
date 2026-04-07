@@ -60,10 +60,6 @@ Filename: "{app}\{#MyAppExeName}"; \
   Description: "AD BioGuard ni hozir ishga tushirish"; \
   Flags: nowait postinstall skipifsilent runascurrentuser
 
-
-[UninstallDelete]
-Type: filesandordirs; Name: "{userappdata}\ADBioGuard"
-
 [UninstallRun]
 Filename: "taskkill"; Parameters: "/f /im {#MyAppExeName}"; Flags: runhidden
 
@@ -252,7 +248,11 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
+    // Webview cache
     DelTree(ExpandConstant('{app}\.webview_data'), True, True, True);
     DelTree(ExpandConstant('{localappdata}\AD BioGuard'), True, True, True);
+    // APPDATA\ADBioGuard — sertifikat, parollar, uuid, peers — HAMMASI o'chiriladi
+    // Qayta o'rnatilganda yangidan aktivatsiya va admin parol so'raladi
+    DelTree(ExpandConstant('{userappdata}\ADBioGuard'), True, True, True);
   end;
 end;

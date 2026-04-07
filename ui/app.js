@@ -115,7 +115,7 @@ const App = (() => {
 
   function onActivated() {
     showScreen('setup-success', false);
-    // 2s keyin MAJBURIY admin parol o'rnatish ekraniga o't
+    // 2s keyin ADMIN PAROL o'rnatish (majburiy, o'tkazib bo'lmaydi)
     sleep(2000).then(() => showScreen('setup-admin-pw', false));
   }
 
@@ -136,6 +136,49 @@ const App = (() => {
     const btn = document.getElementById('setup-personal-btn');
     if (btn) { btn.disabled = true; }
     await callApi('activate_personal', email, password);
+  }
+
+  // ── Admin parol o'rnatish (aktivatsiyadan keyin, MAJBURIY) ──────
+  async function submitAdminPasswordSetup() {
+    const pw1    = document.getElementById('setup-admin-pw')?.value;
+    const pw2    = document.getElementById('setup-admin-pw2')?.value;
+    const errEl  = document.getElementById('setup-admin-status');
+    const errTxt = document.getElementById('setup-admin-status-text');
+    const btn    = document.getElementById('setup-admin-btn');
+
+    if (!pw1 || pw1.length < 6) {
+      if (errEl) errEl.style.display = 'flex';
+      if (errTxt) errTxt.textContent = 'Parol kamida 6 ta belgi bo\'lishi kerak';
+      return;
+    }
+    if (pw1 !== pw2) {
+      if (errEl) errEl.style.display = 'flex';
+      if (errTxt) errTxt.textContent = 'Parollar mos emas';
+      return;
+    }
+    if (errEl) errEl.style.display = 'none';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner" style="display:inline-block"></div> &nbsp; Saqlanmoqda...'; }
+    await callApi('set_admin_password', pw1);
+  }
+
+  function onAdminPasswordSet() {
+    // Admin parol saqlandi → session boshlash
+    sleep(500).then(async () => {
+      try {
+        const raw = await pywebview.api.get_config();
+        config = JSON.parse(raw);
+      } catch(e) {}
+      await callApi('start_session');
+    });
+  }
+
+  function onAdminPasswordError(msg) {
+    const errEl  = document.getElementById('setup-admin-status');
+    const errTxt = document.getElementById('setup-admin-status-text');
+    const btn    = document.getElementById('setup-admin-btn');
+    if (errEl) errEl.style.display = 'flex';
+    if (errTxt) errTxt.textContent = msg;
+    if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Saqlash'; }
   }
 
   // ── Offline parol o'rnatish (setup dan keyin) ─────────────────
@@ -162,8 +205,14 @@ const App = (() => {
   }
 
   function onPersonalOfflineSet() {
-    // Admin setup ekranidan kelsa — session boshlash
-    onAdminSetupDone();
+    // Parol saqlandi — session boshlash
+    sleep(600).then(async () => {
+      try {
+        const raw = await pywebview.api.get_config();
+        config = JSON.parse(raw);
+      } catch(e) {}
+      await callApi('start_session');
+    });
   }
 
   function onPersonalOfflineError(msg) {
@@ -176,21 +225,28 @@ const App = (() => {
   }
 
   function skipOfflineSetup() {
-    // O'tkazib yuborish o'chirilgan — admin parol majburiy
-    console.warn('skipOfflineSetup disabled');
+    // O'tkazib yuborsa — session boshlash
+    sleep(200).then(async () => {
+      try {
+        const raw = await pywebview.api.get_config();
+        config = JSON.parse(raw);
+      } catch(e) {}
+      await callApi('start_session');
+    });
   }
 
   /* ── Internet monitoring (doc 06) ────────────────────────────── */
   function onInternetLost() {
     stopCamera();
     callApi('stop_finger_poll');
-    // Lock ekranida qolamiz — PC ochilmaydi
-    // Admin Panel tugmasi lock ekranida paydo bo'ladi
-    setInitStatus('Internet uzildi. Admin panel orqali boshqaring.');
-    showScreen('init', false);
-    // Lock ekranida admin tugmasini ko'rsatamiz
-    const adminBtn = document.getElementById('lock-admin-btn');
-    if (adminBtn) adminBtn.style.display = 'flex';
+    if (config.has_offline) {
+      showScreen('offline-admin', false);
+    } else if (config.has_personal_offline) {
+      showScreen('offline', false);
+    } else {
+      setInitStatus('Internet uzildi. IT administratorga murojaat qiling.');
+      showScreen('init', false);
+    }
   }
 
   function onInternetRestored() {
@@ -205,23 +261,6 @@ const App = (() => {
   function goBack() {
     stopCamera();
     callApi('stop_finger_poll');
-
-    // Admin paneldan chiqsa — discovery to'xtatamiz, login ga qaytamiz
-    if (currentScreen === 'admin-panel') {
-      _adminToken = '';
-      const prev = screenStack.pop();
-      showScreen(prev || 'admin-login', false);
-      return;
-    }
-
-    // Admin login dan chiqsa — lock ekraniga qaytamiz (init yoki select)
-    if (currentScreen === 'admin-login') {
-      screenStack.length = 0;  // stackni tozalaymiz
-      const base = document.getElementById('screen-select')?.classList.contains('active') ? 'select' : 'init';
-      showScreen(base, false);
-      return;
-    }
-
     const prev = screenStack.pop();
     if (prev) showScreen(prev, false);
     else      showScreen('select', false);
@@ -472,33 +511,21 @@ const App = (() => {
     document.getElementById('success-method').textContent =
       'Authenticated via ' + label.toUpperCase();
 
-    // BUG FIX: animatsiyani force-restart qilamiz
+    // BUG FIX: animatsiyani force-restart
     const bar  = document.querySelector('#screen-success .success-bar');
     const ring = document.querySelector('#screen-success .success-ring');
-    if (bar) {
-      bar.style.animation = 'none';
-      bar.offsetHeight;   // reflow
-      bar.style.animation = '';
-    }
-    if (ring) {
-      ring.style.animation = 'none';
-      ring.offsetHeight;
-      ring.style.animation = '';
-    }
+    if (bar)  { bar.style.animation  = 'none'; bar.offsetHeight;  bar.style.animation  = ''; }
+    if (ring) { ring.style.animation = 'none'; ring.offsetHeight; ring.style.animation = ''; }
 
     showScreen('success', false);
 
-    // BUG FIX: setTimeout ishlatamiz — sleep+then zanjiriga bog'liq emas
-    let _hideCalled = false;
-    const _doHide = () => {
-      if (_hideCalled) return;
-      _hideCalled = true;
-      callApi('hide_lock');
-    };
-    setTimeout(_doHide, 2500);
-    // Fallback — 4s da ham chaqirilmagan bo'lsa
-    setTimeout(_doHide, 4000);
+    // BUG FIX: setTimeout + fallback
+    let _done = false;
+    const _hide = () => { if (_done) return; _done = true; callApi('hide_lock'); };
+    setTimeout(_hide, 2500);
+    setTimeout(_hide, 4500); // fallback
   }
+
   /* ── Error ───────────────────────────────────────────────────── */
   function onError(msg) { setInitStatus('Error: ' + msg); }
 
@@ -588,58 +615,27 @@ const App = (() => {
      ADMIN PANEL
   ══════════════════════════════════════════════════════════════ */
   let _adminToken = '';
+  let _refreshInterval = null;
 
   function showAdminLogin() {
-    // Ekran ochilganda eski holatni tozalaymiz
-    const pw  = document.getElementById('admin-panel-pw');
-    const btn = document.getElementById('admin-panel-btn');
+    showScreen('admin-login', false);
+    // parol inputni tozalaymiz
+    const pw = document.getElementById('admin-panel-pw');
+    if (pw) pw.value = '';
     const err = document.getElementById('admin-panel-error');
-    if (pw)  pw.value = '';
-    if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Kirish'; }
     if (err) err.style.display = 'none';
-    // lock ekranidan chiqmasdan admin panel ochiladi — stack ga qo'shamiz
-    showScreen('admin-login', true);
-  }
-
-  // ── Admin parol o'rnatish (aktivatsiyadan keyin, majburiy) ──
-  async function submitAdminSetup() {
-    const pw1 = document.getElementById('admin-setup-pw')?.value;
-    const pw2 = document.getElementById('admin-setup-pw2')?.value;
-    const statusEl = document.getElementById('admin-setup-status');
-    const statusTx = document.getElementById('admin-setup-status-text');
-    const btn      = document.getElementById('admin-setup-btn');
-
-    if (!pw1 || pw1.length < 6) {
-      if (statusEl) statusEl.style.display = 'flex';
-      if (statusTx) statusTx.textContent = 'Parol kamida 6 ta belgi bo\'lishi kerak';
-      return;
-    }
-    if (pw1 !== pw2) {
-      if (statusEl) statusEl.style.display = 'flex';
-      if (statusTx) statusTx.textContent = 'Parollar mos emas';
-      return;
-    }
-    if (statusEl) statusEl.style.display = 'none';
-    if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner" style="display:inline-block"></div> &nbsp; Saqlanmoqda...'; }
-    await callApi('set_personal_offline_password', pw1);
-  }
-
-  function onAdminSetupDone() {
-    // Admin parol saqlandi — session boshlash
-    sleep(600).then(async () => {
-      try {
-        const raw = await pywebview.api.get_config();
-        config = JSON.parse(raw);
-      } catch(e) {}
-      await callApi('start_session');
-    });
+    const btn = document.getElementById('admin-panel-btn');
+    if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Kirish'; }
   }
 
   async function submitAdminPanelLogin() {
     const pw  = document.getElementById('admin-panel-pw')?.value;
     const btn = document.getElementById('admin-panel-btn');
     const err = document.getElementById('admin-panel-error');
-    if (!pw) { if (err) { err.style.display='flex'; err.querySelector('.status-text').textContent='Parol kiritilishi shart'; } return; }
+    if (!pw) {
+      if (err) { err.style.display = 'flex'; err.querySelector('.status-text').textContent = 'Parol kiritilishi shart'; }
+      return;
+    }
     if (btn) { btn.disabled = true; btn.innerHTML = '<div class="spinner" style="display:inline-block"></div> &nbsp; Tekshirilmoqda...'; }
     if (err) err.style.display = 'none';
     await callApi('admin_login', pw);
@@ -647,10 +643,11 @@ const App = (() => {
 
   function onAdminLoginOk(token) {
     _adminToken = token;
-    showScreen('admin-panel', true);
-    // Skanerlashni boshlash
-    callApi('start_lan_scan');
-    _renderDevices([]);
+    showScreen('admin-panel', false);
+    _loadAndRenderPeers();
+    // Har 15 sek yangilash
+    if (_refreshInterval) clearInterval(_refreshInterval);
+    _refreshInterval = setInterval(_refreshAllPeers, 15000);
   }
 
   function onAdminLoginFail(msg) {
@@ -660,97 +657,155 @@ const App = (() => {
     if (err) { err.style.display = 'flex'; err.querySelector('.status-text').textContent = msg; }
   }
 
-  function onLanDevicesUpdate(raw) {
+  async function _loadAndRenderPeers() {
+    const raw     = await callApi('get_lan_peers');
+    const peers   = JSON.parse(raw || '[]');
+    _renderPeers(peers);
+    // Har bir peer holatin yangilash
+    _refreshAllPeers();
+  }
+
+  function _refreshAllPeers() {
+    const rows = document.querySelectorAll('[data-peer-ip]');
+    rows.forEach(row => {
+      const ip = row.getAttribute('data-peer-ip');
+      if (ip) callApi('refresh_lan_peer', ip);
+    });
+  }
+
+  function onPeerUpdated(raw) {
     try {
-      const devices = JSON.parse(raw);
-      _renderDevices(devices);
+      const peer = JSON.parse(raw);
+      _updatePeerRow(peer);
     } catch(e) {}
   }
 
-  function _stateLabel(state) {
-    if (state === 'locked')   return { text: 'LOCKED',   color: 'var(--red)',    dot: '🔴' };
-    if (state === 'unlocked') return { text: 'ACTIVE',   color: 'var(--green)',  dot: '🟢' };
-    if (state === 'disabled') return { text: 'DISABLED', color: 'var(--amber)',  dot: '🟡' };
-    return                           { text: 'OFFLINE',  color: 'var(--text-muted)', dot: '⚫' };
+  function onPeerOffline(ip) {
+    const row = document.querySelector(`[data-peer-ip="${ip}"]`);
+    if (row) {
+      const stateEl = row.querySelector('.admin-peer-state');
+      if (stateEl) stateEl.innerHTML = '⚫ OFFLINE';
+      stateEl.style.color = 'var(--text-muted)';
+    }
   }
 
-  function _renderDevices(devices) {
-    const list = document.getElementById('admin-device-list');
-    const cnt  = document.getElementById('admin-device-count');
+  function onLanResult(ip, cmd, ok) {
+    // Holat yangilansin
+    setTimeout(() => callApi('refresh_lan_peer', ip), 1500);
+  }
+
+  function onLanAllDone() {
+    setTimeout(_refreshAllPeers, 1500);
+  }
+
+  function _stateInfo(state) {
+    if (state === 'locked')   return { dot: '🔴', text: 'LOCKED',   color: 'var(--red)'       };
+    if (state === 'unlocked') return { dot: '🟢', text: 'ACTIVE',   color: 'var(--green)'     };
+    if (state === 'disabled') return { dot: '🟡', text: 'DISABLED', color: 'var(--amber)'     };
+    return                           { dot: '⚫', text: 'OFFLINE',  color: 'var(--text-muted)' };
+  }
+
+  function _renderPeers(peers) {
+    const list = document.getElementById('admin-peer-list');
+    const cnt  = document.getElementById('admin-peer-count');
     if (!list) return;
-    if (cnt) cnt.textContent = `${devices.length} ta qurilma`;
+    if (cnt) cnt.textContent = peers.length ? `${peers.length} ta qurilma` : '';
 
-    if (devices.length === 0) {
-      list.innerHTML = `<div style="text-align:center;padding:32px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px;letter-spacing:0.1em">
+    if (peers.length === 0) {
+      list.innerHTML = `<div class="admin-empty font-mono">
         <div class="spinner" style="margin:0 auto 12px"></div>
-        LAN skanerlanyapti...</div>`;
-      return;
-    }
-
-    list.innerHTML = devices.map(d => {
-      const s = _stateLabel(d.state || 'offline');
-      return `
-      <div class="admin-device-row" id="dev-${d.ip?.replace(/\./g,'-')}">
-        <div class="admin-device-info">
-          <div class="admin-device-name">${d.pc_name || d.ip}</div>
-          <div class="admin-device-meta font-mono">${d.ip} &nbsp;·&nbsp; ${d.username || ''}</div>
-        </div>
-        <div class="admin-device-state" style="color:${s.color}">${s.dot} ${s.text}</div>
-        <div class="admin-device-actions">
-          ${d.state === 'disabled'
-            ? `<button class="btn btn-sm btn-ghost" onclick="App.lanCmd('${d.ip}','enable')">▶ Enable</button>`
-            : `<button class="btn btn-sm btn-ghost" onclick="App.lanCmd('${d.ip}','disable')">⏸ Disable</button>`
-          }
-          <button class="btn btn-sm btn-danger" onclick="App.lanCmdConfirm('${d.ip}','uninstall','${d.pc_name || d.ip}')">✕ Uninstall</button>
-        </div>
+        LAN qurilmalar qidirilmoqda...
       </div>`;
-    }).join('');
-  }
-
-  async function lanCmd(ip, cmd) {
-    await callApi('lan_command', ip, cmd);
-  }
-
-  function lanCmdConfirm(ip, cmd, name) {
-    const modal = document.getElementById('admin-confirm-modal');
-    const msg   = document.getElementById('admin-confirm-msg');
-    if (msg) msg.textContent = `"${name}" PC dan agentni to'liq o'chirishni tasdiqlaysizmi?`;
-    if (modal) {
-      modal.style.display = 'flex';
-      modal._ip  = ip;
-      modal._cmd = cmd;
-    }
-  }
-
-  async function adminConfirmYes() {
-    const modal = document.getElementById('admin-confirm-modal');
-    if (modal) {
-      modal.style.display = 'none';
-      await callApi('lan_command', modal._ip, modal._cmd);
-    }
-  }
-
-  function adminConfirmNo() {
-    const modal = document.getElementById('admin-confirm-modal');
-    if (modal) modal.style.display = 'none';
-  }
-
-  async function lanCmdAll(cmd) {
-    // Uninstall LAN orqali qo'llab-quvvatlanmaydi — faqat internet orqali
-    if (cmd === 'uninstall') {
-      console.warn('Uninstall LAN orqali mumkin emas');
       return;
     }
-    await callApi('lan_command_all', cmd);
+
+    list.innerHTML = peers.map(p => _peerRowHTML(p)).join('');
   }
 
-  function onLanCommandResult(ip, cmd, ok) {
-    console.log(`[lan] ${ip} → ${cmd}: ${ok}`);
-    // UI dagi holat yangilanadi — discovery o'zi yangilaydi
+  function _peerRowHTML(p) {
+    const s   = _stateInfo(p.state || 'offline');
+    const ip  = p.ip || '';
+    const id  = ip.replace(/\./g, '-');
+    const dis = p.state === 'disabled';
+    const off = p.state === 'offline';
+    return `
+    <div class="admin-peer-row" data-peer-ip="${ip}" id="peer-${id}">
+      <div class="admin-peer-info">
+        <div class="admin-peer-name">${p.pc_name || ip}</div>
+        <div class="admin-peer-meta font-mono">${ip}&nbsp;·&nbsp;${p.username || ''}</div>
+      </div>
+      <div class="admin-peer-state" style="color:${s.color}">${s.dot} ${s.text}</div>
+      <div class="admin-peer-actions">
+        ${off ? '' : dis
+          ? `<button class="btn btn-sm btn-ghost" onclick="App.peerEnable('${ip}')">▶ Enable</button>`
+          : `<button class="btn btn-sm btn-ghost" onclick="App.peerDisable('${ip}')">⏸ Disable</button>`
+        }
+      </div>
+    </div>`;
   }
 
-  function onLanCommandAllResult(raw) {
-    console.log('[lan] all result:', raw);
+  function _updatePeerRow(peer) {
+    const ip  = peer.ip || '';
+    const id  = ip.replace(/\./g, '-');
+    const row = document.getElementById(`peer-${id}`);
+    if (row) {
+      row.outerHTML = _peerRowHTML(peer);
+    } else {
+      // Yangi peer — ro'yxatga qo'shamiz
+      const list = document.getElementById('admin-peer-list');
+      const empty = list?.querySelector('.admin-empty');
+      if (empty) empty.remove();
+      if (list) list.insertAdjacentHTML('beforeend', _peerRowHTML(peer));
+      // Count yangilash
+      const cnt = document.getElementById('admin-peer-count');
+      if (cnt) {
+        const rows = document.querySelectorAll('[data-peer-ip]').length;
+        cnt.textContent = `${rows} ta qurilma`;
+      }
+    }
+  }
+
+  async function peerDisable(ip) {
+    await callApi('lan_command', ip, 'disable');
+  }
+
+  async function peerEnable(ip) {
+    await callApi('lan_command', ip, 'enable');
+  }
+
+  async function disableAll() {
+    const cnt = document.querySelectorAll('[data-peer-ip]').length;
+    if (!cnt) return;
+    _showConfirm(
+      `Barcha ${cnt} ta qurilmani vaqtincha o'chirishni tasdiqlaysizmi?`,
+      async () => { await callApi('lan_command_all', 'disable'); }
+    );
+  }
+
+  function closeAdminPanel() {
+    if (_refreshInterval) { clearInterval(_refreshInterval); _refreshInterval = null; }
+    showScreen('select', false);
+  }
+
+  // ── Confirm modal ─────────────────────────────────────────────
+  let _confirmCallback = null;
+
+  function _showConfirm(msg, onYes) {
+    _confirmCallback = onYes;
+    const modal = document.getElementById('admin-confirm-modal');
+    const txt   = document.getElementById('admin-confirm-msg');
+    if (txt)   txt.textContent = msg;
+    if (modal) modal.style.display = 'flex';
+  }
+
+  async function confirmYes() {
+    document.getElementById('admin-confirm-modal').style.display = 'none';
+    if (_confirmCallback) { await _confirmCallback(); _confirmCallback = null; }
+  }
+
+  function confirmNo() {
+    document.getElementById('admin-confirm-modal').style.display = 'none';
+    _confirmCallback = null;
   }
 
   /* ── Dev ─────────────────────────────────────────────────────── */
@@ -795,7 +850,7 @@ const App = (() => {
 
   /* ── Public ──────────────────────────────────────────────────── */
   return {
-    // called by Python
+    // Python chaqiradi
     onSessionReady, onFaceRetry, onVerified, onError,
     renderQR, renderFaceQR,
     updateTimer, updateFaceTimer,
@@ -804,28 +859,28 @@ const App = (() => {
     onActivated, onSetupStatus, onSetupError,
     onInternetLost, onInternetRestored,
     onPersonalOfflineSet, onPersonalOfflineError,
-    // Admin panel (called by Python)
+    onAdminPasswordSet, onAdminPasswordError,
     onAdminLoginOk, onAdminLoginFail,
-    onLanDevicesUpdate, onLanCommandResult, onLanCommandAllResult,
-    // called by HTML
+    onPeerUpdated, onPeerOffline,
+    onLanResult, onLanAllDone,
+    // HTML chaqiradi
     showScreen,
     selectMethod,
     showSetupOrg, showSetupPersonal,
     submitOrgActivation, submitPersonalActivation,
+    submitAdminPasswordSetup,
     submitOfflineSetup, skipOfflineSetup,
-    submitAdminSetup,
     startFaceWebcam, startFaceQR,
     startFingerQR,
     captureFrame, goBack,
     extendSession,
     submitOfflineLogin,
     submitAdminOfflineLogin,
-    // Admin panel (called by HTML)
     showAdminLogin,
-    showScreen,
     submitAdminPanelLogin,
-    lanCmd, lanCmdConfirm, lanCmdAll,
-    adminConfirmYes, adminConfirmNo,
+    peerDisable, peerEnable, disableAll,
+    closeAdminPanel,
+    confirmYes, confirmNo,
     devUnlock, devExit,
   };
 

@@ -31,6 +31,7 @@ from windows.session_monitor import start_session_monitor
 import windows.session_monitor as _sm
 
 from core.lan_server import start_lan_server
+from core.disable_manager import set_lock_state
 
 
 def main():
@@ -80,7 +81,6 @@ def main():
 
     def _on_shown():
         start_fullscreen_monitor(px, py, pw, ph)
-        from core.disable_manager import set_lock_state
         set_lock_state("locked")
 
     window.events.closed += _on_closed
@@ -110,14 +110,15 @@ def main():
     window.expose(api.set_personal_offline_password)
     window.expose(api.personal_offline_login)
 
-    # Admin panel (LAN)
+    # Admin panel
+    window.expose(api.set_admin_password)
     window.expose(api.admin_login)
-    window.expose(api.get_lan_devices)
-    window.expose(api.start_lan_scan)
+    window.expose(api.get_lan_peers)
+    window.expose(api.refresh_lan_peer)
     window.expose(api.lan_command)
     window.expose(api.lan_command_all)
 
-    # LAN server — boshqa agentlardan buyruq qabul qilish uchun
+    # LAN server ishga tushirish
     start_lan_server()
 
     # Chromium kamera ruxsatlari

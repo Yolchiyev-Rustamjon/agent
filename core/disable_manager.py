@@ -1,30 +1,24 @@
 """
 core/disable_manager.py — Agent holat boshqaruvi
 
-Holatlar:
-  locked    — agent ishlayapti, lock ekrani ko'rsatilgan
-  unlocked  — agent ishlayapti, foydalanuvchi kirib ishlamoqda
-  disabled  — agent to'xtatilgan (LAN buyruq bilan), PC ochiq
+DISABLE (LAN buyruq):
+    → disabled.flag qo'yiladi
+    → Lock ochiladi (PC ishlatiladi)
+    → Internet watcher ishlaydi fonda
+    → Internet keldi + flag YO'Q → agent o'zi yonadi
+    → Internet keldi + flag BOR  → yotib qoladi (faqat LAN enable bilan)
 
-Disable mantiq:
-  - disabled.flag qo'yiladi
-  - Lock ochiladi (foydalanuvchi ishlaydi)
-  - Internet monitor ishlaydi (fon da)
-  - Internet keldi + flag YO'Q → agent o'zi yonadi
-  - Internet keldi + flag BOR → yotib qoladi (faqat LAN enable bilan yonadi)
+ENABLE (LAN buyruq):
+    → disabled.flag o'chadi
+    → Agent qayta yonadi
 
-Enable mantiq:
-  - disabled.flag o'chadi
-  - Agent qayta yonadi
-
-Uninstall mantiq:
-  - Server ga sertifikat bekor xabari
-  - Barcha fayllar o'chiriladi
-  - Windows uninstaller ishga tushadi
+Internet keldi + disabled.flag YO'Q → agent o'zi yonadi ✅
+Internet keldi + disabled.flag BOR  → yotib qoladi ✅
 """
 
 import os
 import subprocess
+import sys
 import threading
 import time
 
@@ -32,12 +26,12 @@ APPDATA       = os.environ.get("APPDATA", "")
 BIOGUARD_DIR  = os.path.join(APPDATA, "ADBioGuard")
 DISABLED_FLAG = os.path.join(BIOGUARD_DIR, "disabled.flag")
 
-# Lock holati — RAM da saqlanadi
-_lock_state = "locked"   # locked / unlocked
-_state_lock = threading.Lock()
+_lock_state      = "locked"
+_state_lock      = threading.Lock()
+_watcher_running = False
 
 
-# ── Holat ─────────────────────────────────────────────────────────────────
+# ── Holat ──────────────────────────────────────────────────────────────────
 
 def set_lock_state(state: str):
     global _lock_state
@@ -67,18 +61,14 @@ def _set_disabled(value: bool):
             pass
 
 
-# ── Disable ───────────────────────────────────────────────────────────────
+# ── Disable ────────────────────────────────────────────────────────────────
 
 def do_disable():
-    """
-    LAN buyruq: agent to'xtatiladi, PC lock ochiladi.
-    disabled.flag qo'yiladi.
-    """
-    print("[disable-manager] DISABLE buyrug'i keldi")
+    """LAN buyruq: lock ochiladi, disabled.flag qo'yiladi."""
+    print("[disable-manager] DISABLE")
     _set_disabled(True)
     set_lock_state("disabled")
 
-    # Lock ekranini yashiramiz — PC ochiq bo'ladi
     try:
         from core.keyboard import stop_keyboard_block
         from core.taskbar import show_taskbar
@@ -90,166 +80,108 @@ def do_disable():
         stop_fullscreen_monitor()
         show_taskbar()
         destroy_overlays()
-
         if sm.MAIN_WINDOW:
             sm.MAIN_WINDOW.hide()
     except Exception as e:
         print(f"[disable-manager] hide error: {e}")
 
-    # Internet monitoring: kelsa va flag yo'q bo'lsa — yondir
+    # Broadcast yangilansin
+    _trigger_broadcast()
+
+    # Internet watcher
     _start_internet_watcher()
-    print("[disable-manager] agent disabled, PC ochiq")
+    print("[disable-manager] agent disabled — PC ochiq")
 
 
-# ── Enable ────────────────────────────────────────────────────────────────
+# ── Enable ─────────────────────────────────────────────────────────────────
 
 def do_enable():
-    """LAN buyruq: disabled.flag o'chadi, agent qayta yonadi."""
-    print("[disable-manager] ENABLE buyrug'i keldi")
+    """LAN buyruq: flag o'chadi, agent qayta yonadi."""
+    print("[disable-manager] ENABLE")
     _set_disabled(False)
     _restart_agent()
 
 
-# ── Uninstall ─────────────────────────────────────────────────────────────
-
-def do_uninstall():
-    """
-    LAN buyruq: to'liq o'chirish.
-    Sertifikat + barcha fayllar o'chiriladi, Windows uninstaller ishga tushadi.
-    """
-    print("[disable-manager] UNINSTALL buyrug'i keldi")
-
-    # 1. Serverga xabar — sertifikat bekor
-    try:
-        from api.client import api_post, is_online
-        from core.config import DEVICE_UUID
-        if is_online():
-            api_post("/api/agent/uninstall/", {"device_uuid": DEVICE_UUID})
-    except Exception as e:
-        print(f"[disable-manager] server notify error: {e}")
-
-    # 2. Barcha fayllarni o'chirish
-    files_to_delete = [
-        os.path.join(BIOGUARD_DIR, "cert.json"),
-        os.path.join(BIOGUARD_DIR, "private.pem"),
-        os.path.join(BIOGUARD_DIR, "private.pem.dpapi"),
-        os.path.join(BIOGUARD_DIR, "offline.json"),
-        os.path.join(BIOGUARD_DIR, "personal_offline.json"),
-        os.path.join(BIOGUARD_DIR, "disabled.flag"),
-        os.path.join(BIOGUARD_DIR, "uuid.txt"),
-        os.path.join(BIOGUARD_DIR, "peers.json"),
-    ]
-    for f in files_to_delete:
-        try:
-            os.remove(f)
-            print(f"[disable-manager] deleted: {f}")
-        except Exception:
-            pass
-
-    # 3. Lock yashirish
-    try:
-        from core.keyboard import stop_keyboard_block
-        from core.taskbar import show_taskbar
-        from core.monitors import stop_fullscreen_monitor
-        from windows.overlay import destroy_overlays
-        import windows.session_monitor as sm
-
-        stop_keyboard_block()
-        stop_fullscreen_monitor()
-        show_taskbar()
-        destroy_overlays()
-        if sm.MAIN_WINDOW:
-            sm.MAIN_WINDOW.hide()
-    except Exception as e:
-        print(f"[disable-manager] uninstall hide error: {e}")
-
-    # 4. Windows uninstaller (agar mavjud bo'lsa)
-    time.sleep(1)
-    _run_windows_uninstaller()
-
-
-def _run_windows_uninstaller():
-    """Windows Add/Remove Programs orqali agent o'chiradi."""
-    try:
-        # Inno Setup uninstaller yo'lini topish
-        import winreg
-        key_path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ADBioGuard_is1"
-        try:
-            key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path)
-            uninstaller, _ = winreg.QueryValueEx(key, "UninstallString")
-            winreg.CloseKey(key)
-            # /SILENT — so'rovsiz o'chirish
-            subprocess.Popen([uninstaller, "/SILENT"])
-            print("[disable-manager] Windows uninstaller started")
-            return
-        except Exception:
-            pass
-
-        # HKCU da ham qidiramiz
-        try:
-            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path)
-            uninstaller, _ = winreg.QueryValueEx(key, "UninstallString")
-            winreg.CloseKey(key)
-            subprocess.Popen([uninstaller, "/SILENT"])
-            print("[disable-manager] Windows uninstaller started (HKCU)")
-            return
-        except Exception:
-            pass
-
-        print("[disable-manager] uninstaller topilmadi — fayllar o'chirildi, agent to'xtatiladi")
-        # Agent jarayonini to'xtatamiz
-        import sys
-        sys.exit(0)
-
-    except Exception as e:
-        print(f"[disable-manager] uninstaller error: {e}")
-
-
-# ── Internet watcher ──────────────────────────────────────────────────────
-
-_watcher_running = False
-
+# ── Internet watcher ───────────────────────────────────────────────────────
 
 def _start_internet_watcher():
-    """Fon thread: internet kelsa va disabled.flag yo'q bo'lsa — agent yonadi."""
     global _watcher_running
     if _watcher_running:
         return
     _watcher_running = True
-    threading.Thread(target=_internet_watcher_loop, daemon=True).start()
-
-
-def _internet_watcher_loop():
-    global _watcher_running
+    threading.Thread(target=_watcher_loop, daemon=True).start()
     print("[disable-manager] internet watcher started")
+
+
+def _watcher_loop():
+    global _watcher_running
     while _watcher_running:
         time.sleep(30)
         try:
             from api.client import is_online
             if is_online():
                 if not is_disabled():
-                    # Flag yo'q — agent qayta yonishi kerak
+                    # Flag yo'q — internet keldi → agent yonadi
                     print("[disable-manager] internet keldi + flag yo'q → agent yonadi")
                     _watcher_running = False
                     _restart_agent()
                     return
                 else:
-                    print("[disable-manager] internet keldi, lekin disabled.flag bor → yotib qoladi")
+                    print("[disable-manager] internet keldi, flag BOR → yotib qoladi")
         except Exception:
             pass
     _watcher_running = False
 
 
+# ── Restart ────────────────────────────────────────────────────────────────
+
 def _restart_agent():
     """Agent jarayonini qayta ishga tushiradi."""
     try:
-        import sys
-        python  = sys.executable
-        script  = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "main.py")
-        subprocess.Popen([python, script], creationflags=subprocess.CREATE_NEW_CONSOLE)
+        script = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "main.py"
+        )
+        subprocess.Popen(
+            [sys.executable, script],
+            creationflags=subprocess.CREATE_NEW_CONSOLE
+        )
         print("[disable-manager] agent qayta ishga tushirildi")
-        # Joriy jarayonni to'xtatamiz
         time.sleep(1)
         sys.exit(0)
     except Exception as e:
-        print(f"[disable-manager] restart error: {e}")
+        print(f"[disable-manager] restart xato: {e}")
+
+
+def _trigger_broadcast():
+    """Broadcast ni darhol yangilaydi."""
+    try:
+        import socket, json
+        from core.cert import get_org_slug
+        from core.config import USERNAME
+
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        msg  = json.dumps({
+            "pc_name":  socket.gethostname(),
+            "ip":       _get_local_ip(),
+            "username": USERNAME,
+            "org_slug": get_org_slug(),
+            "state":    "disabled",
+        }).encode()
+        sock.sendto(msg, ("<broadcast>", 7748))
+        sock.close()
+    except Exception:
+        pass
+
+
+def _get_local_ip() -> str:
+    try:
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"

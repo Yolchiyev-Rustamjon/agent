@@ -26,9 +26,83 @@ from core.config import API_BASE, DEVICE_UUID
 
 OFFLINE_FILE          = os.path.join(os.environ.get("APPDATA", ""), "ADBioGuard", "offline.json")
 PERSONAL_OFFLINE_FILE = os.path.join(os.environ.get("APPDATA", ""), "ADBioGuard", "personal_offline.json")
+ADMIN_FILE            = os.path.join(os.environ.get("APPDATA", ""), "ADBioGuard", "admin.json")
 
 PBKDF2_ITERATIONS = 100_000
 PBKDF2_DKLEN      = 32
+
+
+# ── Admin parol (aktivatsiyada o'rnatiladi, MAJBURIY) ─────────────────────
+
+def has_admin_password() -> bool:
+    return os.path.exists(ADMIN_FILE)
+
+
+def set_admin_password(password: str):
+    """Aktivatsiyada o'rnatiladi — MAJBURIY, o'tkazib bo'lmaydi."""
+    if not password or len(password) < 6:
+        raise ValueError("Admin parol kamida 6 ta belgi bo'lishi kerak")
+    import secrets
+    salt = secrets.token_bytes(32)
+    import base64
+    import hashlib
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ITERATIONS, dklen=PBKDF2_DKLEN)
+    pw_hash = base64.b64encode(dk).decode()
+    pw_salt = base64.b64encode(salt).decode()
+    os.makedirs(os.path.dirname(ADMIN_FILE), exist_ok=True)
+    with open(ADMIN_FILE, "w") as f:
+        json.dump({
+            "hash":       pw_hash,
+            "salt":       pw_salt,
+            "algo":       "pbkdf2_sha256",
+            "iterations": PBKDF2_ITERATIONS,
+        }, f)
+    try:
+        os.chmod(ADMIN_FILE, 0o600)
+    except Exception:
+        pass
+    print("[admin] parol o'rnatildi")
+
+
+def verify_admin_password(password: str) -> bool:
+    """Admin panel kirish uchun parol tekshiruvi."""
+    if not has_admin_password():
+        return False
+    try:
+        with open(ADMIN_FILE) as f:
+            data = json.load(f)
+        import base64, hashlib, hmac as _hmac
+        stored_hash = data.get("hash", "")
+        stored_salt = data.get("salt", "")
+        if not stored_salt:
+            # legacy sha256
+            ph = hashlib.sha256(password.encode()).hexdigest()
+            return _hmac.compare_digest(ph, stored_hash)
+        salt = base64.b64decode(stored_salt)
+        dk   = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ITERATIONS, dklen=PBKDF2_DKLEN)
+        expected = base64.b64encode(dk).decode()
+        return _hmac.compare_digest(expected, stored_hash)
+    except Exception:
+        return False
+
+
+def get_admin_token() -> str:
+    """
+    LAN token — org_slug + admin hash dan olinadi.
+    Bir xil orgdagi barcha PC larda bir xil token.
+    """
+    try:
+        from core.cert import get_org_slug
+        org_slug = get_org_slug()
+        if not org_slug or not has_admin_password():
+            return ""
+        with open(ADMIN_FILE) as f:
+            data = json.load(f)
+        import hashlib
+        raw = f"{org_slug}:{data.get('hash', '')}"
+        return hashlib.sha256(raw.encode()).hexdigest()[:32]
+    except Exception:
+        return ""
 
 
 # ── Hash yordamchi funksiyalar ─────────────────────────────────────────────
@@ -137,65 +211,6 @@ def verify_offline(username: str, password: str) -> bool:
         return False
 
 
-# ── Admin token (LAN autentifikatsiya uchun) ──────────────────────────────
-
-def get_admin_token() -> str:
-    """
-    LAN server uchun admin token.
-    offline.json dagi hash + salt ning PBKDF2 derived key birinchi 16 byte hex.
-    """
-    if not has_offline_creds():
-        return ""
-    try:
-        with open(OFFLINE_FILE) as f:
-            data = json.load(f)
-        stored_hash = data.get("hash", "")
-        # Hash string ning birinchi 32 belgisi — token sifatida ishlatiladi
-        return stored_hash[:32] if stored_hash else ""
-    except Exception:
-        return ""
-
-
-def verify_admin_password(password: str) -> bool:
-    """
-    Admin panel login uchun parol tekshiruvi.
-    Org offline hash yoki personal offline hash bilan tekshiradi.
-    """
-    # 1. Org admin
-    if has_offline_creds():
-        try:
-            with open(OFFLINE_FILE) as f:
-                data = json.load(f)
-            stored_hash = data.get("hash", "")
-            stored_salt = data.get("salt", "")
-            if stored_salt:
-                if _verify_password(password, stored_hash, stored_salt):
-                    return True
-            else:
-                if _verify_legacy(password, stored_hash):
-                    return True
-        except Exception:
-            pass
-
-    # 2. Personal offline
-    if has_personal_offline():
-        try:
-            with open(PERSONAL_OFFLINE_FILE) as f:
-                data = json.load(f)
-            stored_hash = data.get("hash", "")
-            stored_salt = data.get("salt", "")
-            if stored_salt:
-                if _verify_password(password, stored_hash, stored_salt):
-                    return True
-            else:
-                if _verify_legacy(password, stored_hash):
-                    return True
-        except Exception:
-            pass
-
-    return False
-
-
 # ── Personal offline (foydalanuvchi o'zi o'rnatadi) ───────────────────────
 
 def has_personal_offline() -> bool:
@@ -204,13 +219,38 @@ def has_personal_offline() -> bool:
 
 def set_personal_offline_password(password: str) -> bool:
     """
-    PBKDF2 bilan hashlaydi va local saqlaydi.
-    Admin parol — faqat local, serverga yuborilmaydi.
+    PBKDF2 bilan hashlaydi va saqlaydi.
+    Serverga ham yuboradi (istalgan PC dan kirish uchun).
     """
     if not password or len(password) < 6:
         raise ValueError("Parol kamida 6 ta belgi bo'lishi kerak")
 
     pw_hash, pw_salt = _hash_password(password)
+
+    # Serverga yuborish — istalgan PC dan verify qilsin
+    # Server ham PBKDF2 formatini qabul qilishi kerak
+    try:
+        payload = json.dumps({
+            "device_uuid":      DEVICE_UUID,
+            "offline_pw_hash":  pw_hash,
+            "offline_pw_salt":  pw_salt,
+            "algo":             "pbkdf2_sha256",
+            "iterations":       PBKDF2_ITERATIONS,
+        }).encode()
+        req = urllib.request.Request(
+            f"{API_BASE}/api/agent/offline/personal/set/",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as r:
+            result = json.loads(r.read())
+            if not result.get("ok"):
+                raise Exception(result.get("detail", "Server rad etdi"))
+    except urllib.error.URLError:
+        pass  # Internet yo'q — faqat local
+    except Exception as e:
+        print(f"[offline-personal] server xato: {e}")
 
     # Local saqlash
     os.makedirs(os.path.dirname(PERSONAL_OFFLINE_FILE), exist_ok=True)

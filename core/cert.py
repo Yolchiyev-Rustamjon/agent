@@ -162,7 +162,7 @@ def is_activated() -> bool:
 
 
 def get_org_slug() -> str:
-    """Sertifikatdan org_slug qaytaradi. LAN broadcast va token uchun ishlatiladi."""
+    """Sertifikatdan org_slug oladi."""
     cert = load_cert()
     if not cert:
         return ""

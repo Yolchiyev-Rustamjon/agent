@@ -285,18 +285,17 @@ class BioGuardAPI:
         from core.disable_manager import set_lock_state
         set_lock_state("unlocked")
         self.start_autolock_monitor()
-        # Session ochildi — server polling boshlash
         self.start_device_poll()
 
     # ── Admin panel ───────────────────────────────────────────────
+
     def admin_login(self, password: str):
-        """Admin parolini tekshiradi va panel ochadi."""
+        """Admin parolini tekshiradi — to'g'ri bo'lsa LAN panel ochiladi."""
         def _run():
             try:
-                from core.offline import verify_admin_password
-                from core.lan_server import get_admin_token_full
+                from core.offline import verify_admin_password, get_admin_token
                 if verify_admin_password(password):
-                    token = get_admin_token_full()
+                    token = get_admin_token()
                     self._admin_token = token
                     self._js(f"App.onAdminLoginOk('{self._esc(token)}')")
                 else:
@@ -305,51 +304,94 @@ class BioGuardAPI:
                 self._js(f"App.onAdminLoginFail('{self._esc(str(e))}')")
         threading.Thread(target=_run, daemon=True).start()
 
-    def get_lan_devices(self) -> str:
-        """Topilgan LAN PC lar ro'yxatini qaytaradi."""
+    def get_lan_peers(self) -> str:
+        """peers.json dan saqlangan PC lar ro'yxatini qaytaradi."""
         try:
-            from core.lan_discovery import get_devices
-            return json.dumps(list(get_devices().values()))
+            from core.lan_server import get_peers
+            return json.dumps(get_peers())
         except Exception:
             return "[]"
 
-    def start_lan_scan(self):
-        """LAN skanerlashni boshlaydi va natijalarni UI ga yuboradi."""
-        def _on_update(devices: dict):
-            data = json.dumps(list(devices.values()))
-            escaped = data.replace("'", "\\'").replace("\n", " ")
-            self._js(f"App.onLanDevicesUpdate('{escaped}')")
-
+    def refresh_lan_peer(self, ip: str) -> str:
+        """Bitta PC ga /status so'rov yuboradi — yangi holat oladi."""
         def _run():
-            from core.lan_discovery import start_discovery
-            token = getattr(self, '_admin_token', '')
-            start_discovery(on_update=_on_update, admin_token=token)
-
+            try:
+                import urllib.request
+                req = urllib.request.Request(
+                    f"http://{ip}:7749/status",
+                    method="GET"
+                )
+                with urllib.request.urlopen(req, timeout=3) as r:
+                    info = json.loads(r.read())
+                    info["ip"] = ip
+                    from core.lan_server import _update_peer
+                    _update_peer(info)
+                    data = json.dumps(info)
+                    self._js(f"App.onPeerUpdated('{self._esc(data)}')")
+            except Exception:
+                # Javob bermadi — offline
+                self._js(f"App.onPeerOffline('{ip}')")
         threading.Thread(target=_run, daemon=True).start()
 
     def lan_command(self, ip: str, cmd: str):
         """Bitta PC ga LAN buyruq yuboradi."""
         def _run():
             try:
-                from core.lan_discovery import send_command
-                token = getattr(self, '_admin_token', '')
-                ok = send_command(ip, cmd, token)
-                self._js(f"App.onLanCommandResult('{ip}', '{cmd}', {'true' if ok else 'false'})")
+                import urllib.request
+                token   = getattr(self, '_admin_token', '')
+                payload = json.dumps({"cmd": cmd, "token": token}).encode()
+                req = urllib.request.Request(
+                    f"http://{ip}:7749/command",
+                    data=payload,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    result = json.loads(r.read())
+                    ok = result.get("ok", False)
+                self._js(f"App.onLanResult('{ip}', '{cmd}', {'true' if ok else 'false'})")
             except Exception as e:
-                self._js(f"App.onLanCommandResult('{ip}', '{cmd}', false)")
+                self._js(f"App.onLanResult('{ip}', '{cmd}', false)")
         threading.Thread(target=_run, daemon=True).start()
 
     def lan_command_all(self, cmd: str):
-        """Barcha topilgan PC larga buyruq yuboradi."""
+        """Barcha peers ga buyruq yuboradi."""
         def _run():
             try:
-                from core.lan_discovery import send_command_all
+                from core.lan_server import get_peers
+                import urllib.request
                 token = getattr(self, '_admin_token', '')
-                results = send_command_all(cmd, token)
-                data = json.dumps(results)
-                self._js(f"App.onLanCommandAllResult('{self._esc(data)}')")
+                peers = get_peers()
+                for p in peers:
+                    ip = p.get("ip", "")
+                    if not ip or p.get("state") == "offline":
+                        continue
+                    try:
+                        payload = json.dumps({"cmd": cmd, "token": token}).encode()
+                        req = urllib.request.Request(
+                            f"http://{ip}:7749/command",
+                            data=payload,
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req, timeout=5) as r:
+                            pass
+                    except Exception:
+                        pass
+                self._js("App.onLanAllDone()")
             except Exception as e:
-                self._js(f"App.onLanCommandAllResult('{{}}')")
+                self._js(f"App.onError('{self._esc(str(e))}')")
+        threading.Thread(target=_run, daemon=True).start()
+
+    def set_admin_password(self, password: str):
+        """Aktivatsiyadan keyin admin parol o'rnatish."""
+        def _run():
+            try:
+                from core.offline import set_admin_password
+                set_admin_password(password)
+                self._js("App.onAdminPasswordSet()")
+            except Exception as e:
+                self._js(f"App.onAdminPasswordError('{self._esc(str(e))}')")
         threading.Thread(target=_run, daemon=True).start()
 
     def dev_unlock(self):

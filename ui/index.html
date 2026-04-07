@@ -37,11 +37,6 @@
         </div>
       </div>
     </div>
-    <!-- Admin Panel tugmasi — lock ekranida pastki qismda -->
-    <div id="lock-admin-btn" style="display:none;position:absolute;bottom:32px;right:32px;">
-      <button class="btn btn-ghost" style="font-size:11px;opacity:0.6"
-        onclick="App.showScreen('admin-panel-login')">⬡ &nbsp; Admin Panel</button>
-    </div>
   </div>
 
   <!-- SETUP: Faqat Org bilan -->
@@ -170,22 +165,62 @@
     </div>
   </div>
 
-  <!-- SETUP OFFLINE PAROL — aktivatsiyadan keyin bir marta -->
-  <!-- Eski setup-offline-pw — endi ishlatilmaydi (setup-admin-pw ishlatiladi) -->
-  <div id="screen-setup-offline-pw" class="screen" style="display:none"></div>
-
-  <!-- SETUP ADMIN PAROL: Aktivatsiyadan keyin, MAJBURIY -->
+  <!-- SETUP ADMIN PAROL — aktivatsiyadan keyin, MAJBURIY -->
   <div id="screen-setup-admin-pw" class="screen">
     <div class="card"><div class="corner-bl"></div>
       <div class="card-inner">
-        <div class="card-title">Admin Parol O'rnatish</div>
-        <div class="card-heading">Majburiy</div>
-        <div class="card-sub font-mono">Bu parol barcha PC larni LAN orqali boshqarish uchun ishlatiladi</div>
+        <div class="card-title">Admin Parol</div>
+        <div class="card-heading">Parol O'rnatish</div>
+        <div class="card-sub font-mono">Bu parol bilan istalgan PC dan Admin Panel ochiladi</div>
         <div class="divider"></div>
         <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
           <div>
             <div class="screen-label" style="margin-bottom:4px">Admin Parol</div>
-            <input id="admin-setup-pw" type="password" autocomplete="new-password"
+            <input id="setup-admin-pw" type="password" autocomplete="new-password"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="Kamida 6 ta belgi" />
+          </div>
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Tasdiqlang</div>
+            <input id="setup-admin-pw2" type="password" autocomplete="new-password"
+              style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
+                     border-radius:4px;padding:10px 14px;color:var(--text);
+                     font-family:var(--font-mono);font-size:13px;outline:none"
+              placeholder="Qaytaring"
+              onkeydown="if(event.key==='Enter')App.submitAdminPasswordSetup()" />
+          </div>
+          <div id="setup-admin-status" style="display:none">
+            <div class="status-row">
+              <div class="status-indicator error"></div>
+              <div class="status-text" id="setup-admin-status-text"></div>
+            </div>
+          </div>
+          <div style="font-size:10px;color:var(--text-muted);line-height:1.8;letter-spacing:0.05em">
+            ⚠ Bu parol org dagi barcha agentlar uchun bir xil bo'lishi kerak.<br>
+            Faqat IT administrator bilishi kerak. Xavfsiz joyda saqlang.
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:20px">
+          <button class="btn btn-primary" id="setup-admin-btn" onclick="App.submitAdminPasswordSetup()">
+            → &nbsp; Saqlash va Boshlash
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="screen-setup-offline-pw" class="screen">
+    <div class="card"><div class="corner-bl"></div>
+      <div class="card-inner">
+        <div class="card-title">Offline Kirish</div>
+        <div class="card-heading">Parol O'rnatish</div>
+        <div class="card-sub font-mono">Internet yo'q vaqtda istalgan PC dan kirish uchun parol</div>
+        <div class="divider"></div>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
+          <div>
+            <div class="screen-label" style="margin-bottom:4px">Parol</div>
+            <input id="offline-setup-pw" type="password" autocomplete="new-password"
               style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
                      border-radius:4px;padding:10px 14px;color:var(--text);
                      font-family:var(--font-mono);font-size:13px;outline:none"
@@ -193,28 +228,28 @@
           </div>
           <div>
             <div class="screen-label" style="margin-bottom:4px">Parolni tasdiqlang</div>
-            <input id="admin-setup-pw2" type="password" autocomplete="new-password"
+            <input id="offline-setup-pw2" type="password" autocomplete="new-password"
               style="width:100%;background:rgba(0,194,255,0.04);border:1px solid var(--border);
                      border-radius:4px;padding:10px 14px;color:var(--text);
                      font-family:var(--font-mono);font-size:13px;outline:none"
               placeholder="Takroring" />
           </div>
-          <div id="admin-setup-status" style="display:none">
+          <div id="offline-setup-status" style="display:none">
             <div class="status-row">
               <div class="status-indicator error"></div>
-              <div class="status-text" id="admin-setup-status-text"></div>
+              <div class="status-text" id="offline-setup-status-text"></div>
             </div>
           </div>
           <div style="font-size:10px;color:var(--text-muted);line-height:1.8;letter-spacing:0.05em">
-            Bu parol tashkilot uchun yagona admin parol.<br>
-            Barcha PC larni LAN orqali disable/enable qilish uchun ishlatiladi.<br>
-            <strong style="color:var(--amber)">O'tkazib yuborish mumkin emas.</strong>
+            Bu parol bilan internetdan mustaqil holda, istalgan PC dan kira olasiz.<br>
+            Parolni xavfsiz joyda saqlang.
           </div>
         </div>
         <div class="btn-row" style="margin-top:20px">
-          <button class="btn btn-primary" id="admin-setup-btn" onclick="App.submitAdminSetup()">
-            → &nbsp; Saqlash va Boshlash
+          <button class="btn btn-primary" id="offline-setup-btn" onclick="App.submitOfflineSetup()">
+            → &nbsp; Saqlash
           </button>
+          <button class="btn btn-ghost" onclick="App.skipOfflineSetup()">O'tkazib yuborish</button>
         </div>
       </div>
     </div>
@@ -247,10 +282,10 @@
             </div>
           </div>
         </div>
-        <!-- Admin panel kirish -->
-        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);text-align:right">
-          <button class="btn btn-ghost btn-sm" onclick="App.showAdminLogin()" style="font-size:10px;opacity:0.6">
-            ⬡ Admin Panel
+        <div style="margin-top:14px;text-align:right">
+          <button class="btn btn-ghost btn-sm" onclick="App.showAdminLogin()"
+            style="font-size:10px;opacity:0.55;letter-spacing:0.08em">
+            ⬡ &nbsp; ADMIN PANEL
           </button>
         </div>
       </div>
@@ -476,13 +511,10 @@
             → &nbsp; Kirish
           </button>
         </div>
-        <!-- Admin panel kirish -->
-        <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
-          <div style="font-size:10px;color:var(--text-muted);letter-spacing:0.05em;margin-bottom:10px">
-            Barcha agentlarni boshqarish uchun:
-          </div>
-          <button class="btn btn-ghost btn-sm" onclick="App.showAdminLogin()" style="width:100%">
-            ⬡ &nbsp; Admin Panel
+        <!-- Admin panel -->
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+          <button class="btn btn-ghost btn-sm" onclick="App.showAdminLogin()" style="width:100%;opacity:0.7">
+            ⬡ &nbsp; Admin Panel (LAN boshqaruv)
           </button>
         </div>
       </div>
@@ -567,7 +599,7 @@
       <div class="card-inner">
         <div class="card-title">AD BioGuard</div>
         <div class="card-heading">Admin Panel</div>
-        <div class="card-sub font-mono">Admin parolni kiriting. <span style="color:var(--amber)">PC ochilmaydi — faqat LAN panel.</span></div>
+        <div class="card-sub font-mono">Admin parolni kiriting — PC ochilmaydi</div>
         <div class="divider"></div>
         <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
           <div>
@@ -596,50 +628,65 @@
 
   <!-- ADMIN PANEL -->
   <div id="screen-admin-panel" class="screen">
-    <div class="card admin-panel-card"><div class="corner-bl"></div>
-      <div class="card-inner" style="padding:24px 28px">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+    <div class="card" style="max-width:680px;width:96%"><div class="corner-bl"></div>
+      <div class="card-inner" style="padding:22px 26px">
+
+        <!-- Header -->
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
           <div>
             <div class="card-title">Admin Panel</div>
-            <div class="card-heading" style="font-size:18px">LAN Qurilmalar</div>
+            <div style="font-size:18px;font-weight:700;color:var(--text);letter-spacing:0.04em">
+              LAN Qurilmalar
+            </div>
           </div>
           <div style="display:flex;gap:8px;align-items:center">
-            <span id="admin-device-count" class="font-mono" style="font-size:10px;color:var(--text-muted)"></span>
-            <button class="btn btn-ghost btn-sm" onclick="App.lanCmdAll('disable')" title="Hammasini disable">
-              ⏸ Barchani Disable
+            <span id="admin-peer-count" class="font-mono"
+              style="font-size:10px;color:var(--text-muted)"></span>
+            <button class="btn btn-ghost btn-sm" onclick="App.disableAll()">
+              ⏸ &nbsp; Barchani Disable
             </button>
+            <button class="btn btn-ghost btn-sm" onclick="App.closeAdminPanel()"
+              style="opacity:0.5">✕</button>
           </div>
         </div>
-        <div class="divider" style="margin:12px 0"></div>
+
+        <div class="divider" style="margin:10px 0 14px"></div>
 
         <!-- Legend -->
-        <div style="display:flex;gap:16px;margin-bottom:12px;font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">
+        <div style="display:flex;gap:14px;margin-bottom:12px;
+                    font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">
           <span>🟢 ACTIVE</span>
           <span>🔴 LOCKED</span>
           <span>🟡 DISABLED</span>
           <span>⚫ OFFLINE</span>
         </div>
 
-        <!-- Device list -->
-        <div id="admin-device-list" style="display:flex;flex-direction:column;gap:8px;max-height:420px;overflow-y:auto"></div>
+        <!-- Peer list -->
+        <div id="admin-peer-list"
+          style="display:flex;flex-direction:column;gap:8px;max-height:400px;overflow-y:auto">
+          <div class="admin-empty font-mono">
+            <div class="spinner" style="margin:0 auto 12px"></div>
+            LAN qurilmalar qidirilmoqda...
+          </div>
+        </div>
+
       </div>
     </div>
   </div>
 
-  <!-- ADMIN CONFIRM MODAL -->
-  <div id="admin-confirm-modal" style="display:none;position:fixed;inset:0;
-       background:rgba(4,8,18,0.9);z-index:9999;align-items:center;justify-content:center">
-    <div class="card" style="max-width:400px;width:90%"><div class="corner-bl"></div>
-      <div class="card-inner" style="text-align:center;padding:36px 32px">
+  <!-- CONFIRM MODAL -->
+  <div id="admin-confirm-modal"
+    style="display:none;position:fixed;inset:0;background:rgba(4,8,18,0.92);
+           z-index:9999;align-items:center;justify-content:center">
+    <div class="card" style="max-width:380px;width:90%"><div class="corner-bl"></div>
+      <div class="card-inner" style="text-align:center;padding:36px 28px">
         <div class="card-title">Tasdiqlash</div>
-        <div class="card-heading" style="color:var(--red);font-size:16px">Diqqat!</div>
-        <div class="card-sub font-mono" id="admin-confirm-msg" style="margin-top:12px"></div>
-        <div class="card-sub font-mono" style="margin-top:6px;color:var(--red);font-size:10px">
-          Bu amalni ortga qaytarib bo'lmaydi
-        </div>
-        <div class="btn-row" style="justify-content:center;margin-top:24px;gap:12px">
-          <button class="btn btn-danger" onclick="App.adminConfirmYes()">✓ &nbsp; Tasdiqlash</button>
-          <button class="btn btn-ghost" onclick="App.adminConfirmNo()">← &nbsp; Bekor</button>
+        <div class="card-heading" style="color:var(--amber);font-size:16px">Diqqat!</div>
+        <div class="card-sub font-mono" id="admin-confirm-msg"
+          style="margin-top:12px;line-height:1.6"></div>
+        <div class="btn-row" style="justify-content:center;margin-top:24px;gap:10px">
+          <button class="btn btn-primary" onclick="App.confirmYes()">✓ &nbsp; Tasdiqlash</button>
+          <button class="btn btn-ghost" onclick="App.confirmNo()">← &nbsp; Bekor</button>
         </div>
       </div>
     </div>
