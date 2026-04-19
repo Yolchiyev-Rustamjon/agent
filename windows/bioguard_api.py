@@ -1,5 +1,11 @@
 """
-windows/bioguard_api.py — pywebview JS API (doc bo'yicha to'liq)
+windows/bioguard_api.py — pywebview JS API
+
+TUZATISHLAR:
+  1. _admin_token — __init__ da bo'sh string sifatida initiallanadi
+  2. _face_polling va _finger_polling — alohida flaglar (konflikt yo'q)
+  3. start_session xatosida retry taklif qilinadi
+  4. relock_system + start_session oflayn holatda UI qotib qolmaydi
 """
 
 import json
@@ -21,33 +27,46 @@ from api.camera import check_camera
 class BioGuardAPI:
 
     def __init__(self, window_ref):
-        self._window     = window_ref
-        self._session_id = None
-        self._polling    = False
-        self._timeout    = 300
+        self._window        = window_ref
+        self._session_id    = None
+        self._face_polling  = False   # FIX: alohida flag (yuz uchun)
+        self._finger_polling = False  # FIX: alohida flag (barmoq izi uchun)
+        self._polling       = False   # umumiy (eski kodni buzmaslik uchun)
+        self._timeout       = 300
+        self._admin_token   = ""      # FIX: __init__ da initiallanadi
 
     # ── Config ────────────────────────────────────────────────────
     def get_config(self) -> str:
         from core.offline import has_personal_offline
         return json.dumps({
-            "username":              USERNAME,
-            "pc_id":                 DEVICE_UUID,
-            "camera_ok":             check_camera(),
-            "dev_mode":              DEV_MODE,
-            "demo_mode":             DEMO_MODE,
-            "activated":             is_activated(),
-            "online":                is_online(),
-            "has_offline":           has_offline_creds(),
-            "has_personal_offline":  has_personal_offline(),
+            "username":             USERNAME,
+            "pc_id":                DEVICE_UUID,
+            "camera_ok":            check_camera(),
+            "dev_mode":             DEV_MODE,
+            "demo_mode":            DEMO_MODE,
+            "activated":            is_activated(),
+            "online":               is_online(),
+            "has_offline":          has_offline_creds(),
+            "has_personal_offline": has_personal_offline(),
         })
 
     # ── Sessiya (doc 03) ──────────────────────────────────────────
     def start_session(self):
+        """
+        FIX: Xato bo'lsa onError o'rniga onSessionError chaqiriladi
+        — UI retry tugmasi ko'rsatadi, qotib qolmaydi.
+        Oflayn holatda: onOfflineMode chaqiriladi.
+        """
         def _run():
+            # Oldin internet bor-yo'qligini tekshir
+            if not is_online():
+                # Oflayn rejim — UI oflayn forma ko'rsatadi
+                self._js("App.onOfflineMode()")
+                return
             try:
                 data = api_post("/api/agent/session/start/", {
-                    "username":  USERNAME,
-                    "pc_id":     DEVICE_UUID,
+                    "username": USERNAME,
+                    "pc_id":    DEVICE_UUID,
                 })
                 self._session_id = data.get("session_id", "")
                 if "timeout" in data:
@@ -55,7 +74,8 @@ class BioGuardAPI:
                 self.start_internet_monitor()
                 self._js(f"App.onSessionReady('{self._session_id}')")
             except Exception as e:
-                self._js(f"App.onError('Session failed: {self._esc(str(e))}')")
+                # FIX: retry taklif qilinadi
+                self._js(f"App.onSessionError('{self._esc(str(e))}')")
         threading.Thread(target=_run, daemon=True).start()
 
     # ── Yuz — webcam (doc 03) ─────────────────────────────────────
@@ -81,25 +101,26 @@ class BioGuardAPI:
             return
         qr_url = f"{API_BASE}/agent/mobile/face/{self._session_id}/"
         self._js(f"App.renderFaceQR('{qr_url}')")
-        self._polling = True
+        # FIX: _face_polling — barmoq izi polling ni to'xtatmaydi
+        self._face_polling = True
         threading.Thread(target=self._face_qr_poll_loop, daemon=True).start()
 
     def _face_qr_poll_loop(self):
         elapsed, limit = 0, 120
-        while self._polling and elapsed < limit:
+        while self._face_polling and elapsed < limit:
             try:
                 raw    = api_get(f"/api/agent/face/phone/status/{self._session_id}/")
                 status = raw if isinstance(raw, str) else raw.get("status", "")
                 if status in ("completed", "verified"):
-                    self._polling = False
+                    self._face_polling = False
                     self._js("App.onVerified()")
                     return
                 elif status == "expired":
-                    self._polling = False
+                    self._face_polling = False
                     self._js("App.onQRExpired()")
                     return
                 elif status in ("blocked_user", "blocked_device"):
-                    self._polling = False
+                    self._face_polling = False
                     self._handle_blocked(status)
                     return
             except Exception:
@@ -107,8 +128,8 @@ class BioGuardAPI:
             time.sleep(2)
             elapsed += 2
             self._js(f"App.updateFaceTimer({limit - elapsed})")
-        if self._polling:
-            self._polling = False
+        if self._face_polling:
+            self._face_polling = False
             self._js("App.onQRExpired()")
 
     # ── Barmoq izi — telefon QR (doc 03) ──────────────────────────
@@ -118,28 +139,30 @@ class BioGuardAPI:
             return
         qr_url = f"{API_BASE}/agent/mobile/fingerprint/{self._session_id}/"
         self._js(f"App.renderQR('{qr_url}')")
-        self._polling = True
+        # FIX: _finger_polling — yuz polling ni to'xtatmaydi
+        self._finger_polling = True
         threading.Thread(target=self._poll_loop, daemon=True).start()
 
     def stop_finger_poll(self):
-        self._polling = False
+        # FIX: faqat barmoq izi polling ni to'xtatadi
+        self._finger_polling = False
 
     def _poll_loop(self):
         elapsed, limit = 0, 120
-        while self._polling and elapsed < limit:
+        while self._finger_polling and elapsed < limit:
             try:
                 raw    = api_get(f"/api/agent/fingerprint/phone/status/{self._session_id}/")
                 status = raw if isinstance(raw, str) else raw.get("status", "")
                 if status in ("completed", "verified"):
-                    self._polling = False
+                    self._finger_polling = False
                     self._js("App.onVerified()")
                     return
                 elif status == "expired":
-                    self._polling = False
+                    self._finger_polling = False
                     self._js("App.onQRExpired()")
                     return
                 elif status in ("blocked_user", "blocked_device"):
-                    self._polling = False
+                    self._finger_polling = False
                     self._handle_blocked(status)
                     return
             except Exception:
@@ -147,13 +170,12 @@ class BioGuardAPI:
             time.sleep(2)
             elapsed += 2
             self._js(f"App.updateTimer({limit - elapsed})")
-        if self._polling:
-            self._polling = False
+        if self._finger_polling:
+            self._finger_polling = False
             self._js("App.onQRExpired()")
 
     # ── Aktivatsiya (doc 02) ──────────────────────────────────────
     def activate_org(self, activation_code: str):
-        """Org bilan aktivatsiya — faqat activation_code orqali."""
         def _run():
             try:
                 from core.activation import activate_org
@@ -165,10 +187,9 @@ class BioGuardAPI:
         threading.Thread(target=_run, daemon=True).start()
 
     def activate_personal(self, email: str, password: str):
-        """Orgsiz aktivatsiya — email/parol orqali."""
         def _run():
             try:
-                from core.activation import activate_personal, ActivationError
+                from core.activation import activate_personal
                 self._js("App.onSetupStatus('Serverga ulanmoqda...')")
                 activate_personal(email, password)
                 self._js("App.onActivated()")
@@ -176,9 +197,8 @@ class BioGuardAPI:
                 self._js(f"App.onSetupError('{self._esc(str(e))}')")
         threading.Thread(target=_run, daemon=True).start()
 
-    # ── Personal offline parol o'rnatish / kirish ─────────────────
+    # ── Personal offline ──────────────────────────────────────────
     def set_personal_offline_password(self, password: str):
-        """Foydalanuvchi o'zi offline kirish paroli o'rnatadi."""
         def _run():
             try:
                 from core.offline import set_personal_offline_password
@@ -189,7 +209,6 @@ class BioGuardAPI:
         threading.Thread(target=_run, daemon=True).start()
 
     def personal_offline_login(self, password: str):
-        """Internet yo'qda foydalanuvchi o'z paroli bilan kiradi — istalgan PC dan."""
         def _run():
             from core.offline import verify_personal_offline
             if verify_personal_offline(password):
@@ -204,23 +223,18 @@ class BioGuardAPI:
         def _monitor():
             was_online = True
             while True:
-                import time
                 time.sleep(5)
                 online = is_online()
                 if was_online and not online:
-                    # Internet uzildi — offline ekraniga o't
                     self._js("App.onInternetLost()")
                 elif not was_online and online:
-                    # Internet qaytdi — session qayta boshlash
                     self._js("App.onInternetRestored()")
                 was_online = online
         threading.Thread(target=_monitor, daemon=True).start()
 
     # ── Offline login (doc 06) ────────────────────────────────────
     def offline_login(self, username: str, password: str):
-        """Internet yo'qda admin AD parol bilan kiradi. Doc 06: faqat offline ishlaydi."""
         def _run():
-            # Python darajasida ham tekshiramiz — faqat UI emas
             if is_online():
                 self._js("App.onOfflineRetry('Internet mavjud — oddiy biometrik ishlating')")
                 return
@@ -246,12 +260,8 @@ class BioGuardAPI:
         stop_autolock()
         self.start_autolock_monitor()
 
-    # ── Device polling (server blok tekshiruvi) ───────────────────
+    # ── Device polling ────────────────────────────────────────────
     def start_device_poll(self):
-        """
-        Session ochiq paytda har 30 sek serverdan PC/user holat tekshiradi.
-        Admin veb paneldan bloklasa — darhol relock.
-        """
         from core.device_poll import start_device_poll
 
         def _on_relock(status: str):
@@ -259,7 +269,6 @@ class BioGuardAPI:
             from core.device_poll import stop_device_poll
             stop_device_poll()
 
-            # Foydalanuvchiga sabab ko'rsatish
             if status == "blocked_device":
                 self._js("App.onBlocked('Bu qurilma administrator tomonidan o\\'chirildi')")
             elif status == "blocked_user":
@@ -269,13 +278,12 @@ class BioGuardAPI:
             else:
                 self._js("App.onBlocked('Qurilma yoki hisob o\\'chirildi')")
 
-            # 2 sek ko'rsatib qulf
             time.sleep(2)
             threading.Thread(target=relock_system, daemon=True).start()
 
         start_device_poll(_on_relock, interval=30)
 
-    # ── Qulf ochish ───────────────────────────────────────────────
+    # ── Qulfni ochish ─────────────────────────────────────────────
     def hide_lock(self):
         stop_keyboard_block()
         stop_fullscreen_monitor()
@@ -288,14 +296,13 @@ class BioGuardAPI:
         self.start_device_poll()
 
     # ── Admin panel ───────────────────────────────────────────────
-
     def admin_login(self, password: str):
-        """Admin parolini tekshiradi — to'g'ri bo'lsa LAN panel ochiladi."""
         def _run():
             try:
                 from core.offline import verify_admin_password, get_admin_token
                 if verify_admin_password(password):
                     token = get_admin_token()
+                    # FIX: __init__ da allaqachon "" ga set — bu yerda yangilaydi
                     self._admin_token = token
                     self._js(f"App.onAdminLoginOk('{self._esc(token)}')")
                 else:
@@ -305,7 +312,6 @@ class BioGuardAPI:
         threading.Thread(target=_run, daemon=True).start()
 
     def get_lan_peers(self) -> str:
-        """peers.json dan saqlangan PC lar ro'yxatini qaytaradi."""
         try:
             from core.lan_server import get_peers
             return json.dumps(get_peers())
@@ -313,7 +319,6 @@ class BioGuardAPI:
             return "[]"
 
     def refresh_lan_peer(self, ip: str) -> str:
-        """Bitta PC ga /status so'rov yuboradi — yangi holat oladi."""
         def _run():
             try:
                 import urllib.request
@@ -329,16 +334,15 @@ class BioGuardAPI:
                     data = json.dumps(info)
                     self._js(f"App.onPeerUpdated('{self._esc(data)}')")
             except Exception:
-                # Javob bermadi — offline
                 self._js(f"App.onPeerOffline('{ip}')")
         threading.Thread(target=_run, daemon=True).start()
 
     def lan_command(self, ip: str, cmd: str):
-        """Bitta PC ga LAN buyruq yuboradi."""
         def _run():
             try:
                 import urllib.request
-                token   = getattr(self, '_admin_token', '')
+                # FIX: _admin_token __init__ da "" ga set — getattr kerak emas
+                token   = self._admin_token
                 payload = json.dumps({"cmd": cmd, "token": token}).encode()
                 req = urllib.request.Request(
                     f"http://{ip}:7749/command",
@@ -350,17 +354,17 @@ class BioGuardAPI:
                     result = json.loads(r.read())
                     ok = result.get("ok", False)
                 self._js(f"App.onLanResult('{ip}', '{cmd}', {'true' if ok else 'false'})")
-            except Exception as e:
+            except Exception:
                 self._js(f"App.onLanResult('{ip}', '{cmd}', false)")
         threading.Thread(target=_run, daemon=True).start()
 
     def lan_command_all(self, cmd: str):
-        """Barcha peers ga buyruq yuboradi."""
         def _run():
             try:
                 from core.lan_server import get_peers
                 import urllib.request
-                token = getattr(self, '_admin_token', '')
+                # FIX: _admin_token __init__ da "" ga set
+                token = self._admin_token
                 peers = get_peers()
                 for p in peers:
                     ip = p.get("ip", "")
@@ -384,7 +388,6 @@ class BioGuardAPI:
         threading.Thread(target=_run, daemon=True).start()
 
     def set_admin_password(self, password: str):
-        """Aktivatsiyadan keyin admin parol o'rnatish."""
         def _run():
             try:
                 from core.offline import set_admin_password
@@ -409,7 +412,6 @@ class BioGuardAPI:
 
     # ── Internal ──────────────────────────────────────────────────
     def _handle_auth_result(self, data: dict):
-        """Server javobini qayta ishlaydi (doc 03, 05)."""
         status = data.get("status", "")
         if status == "verified":
             self._js("App.onVerified()")

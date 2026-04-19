@@ -1,19 +1,8 @@
 """
 core/disable_manager.py — Agent holat boshqaruvi
 
-DISABLE (LAN buyruq):
-    → disabled.flag qo'yiladi
-    → Lock ochiladi (PC ishlatiladi)
-    → Internet watcher ishlaydi fonda
-    → Internet keldi + flag YO'Q → agent o'zi yonadi
-    → Internet keldi + flag BOR  → yotib qoladi (faqat LAN enable bilan)
-
-ENABLE (LAN buyruq):
-    → disabled.flag o'chadi
-    → Agent qayta yonadi
-
-Internet keldi + disabled.flag YO'Q → agent o'zi yonadi ✅
-Internet keldi + disabled.flag BOR  → yotib qoladi ✅
+TUZATISH: get_local_ip() o'chirildi — lan_server.py dan import qilinadi
+  Sabab: ikki faylda bir xil funksiya takrorlanishi yo'q qilindi
 """
 
 import os
@@ -85,10 +74,7 @@ def do_disable():
     except Exception as e:
         print(f"[disable-manager] hide error: {e}")
 
-    # Broadcast yangilansin
     _trigger_broadcast()
-
-    # Internet watcher
     _start_internet_watcher()
     print("[disable-manager] agent disabled — PC ochiq")
 
@@ -121,7 +107,6 @@ def _watcher_loop():
             from api.client import is_online
             if is_online():
                 if not is_disabled():
-                    # Flag yo'q — internet keldi → agent yonadi
                     print("[disable-manager] internet keldi + flag yo'q → agent yonadi")
                     _watcher_running = False
                     _restart_agent()
@@ -144,7 +129,9 @@ def _restart_agent():
         )
         subprocess.Popen(
             [sys.executable, script],
-            creationflags=subprocess.CREATE_NEW_CONSOLE
+            # FIX: CREATE_NEW_CONSOLE → CREATE_NO_WINDOW
+            # Sabab: oldin yangi console oynasi ochilardi — foydalanuvchi ko'rardi
+            creationflags=subprocess.CREATE_NO_WINDOW
         )
         print("[disable-manager] agent qayta ishga tushirildi")
         time.sleep(1)
@@ -156,15 +143,17 @@ def _restart_agent():
 def _trigger_broadcast():
     """Broadcast ni darhol yangilaydi."""
     try:
-        import socket, json
+        # FIX: get_local_ip lan_server.py dan import qilinadi (takrorlanish yo'q)
+        from core.lan_server import get_local_ip
         from core.cert import get_org_slug
         from core.config import USERNAME
+        import socket, json
 
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         msg  = json.dumps({
             "pc_name":  socket.gethostname(),
-            "ip":       _get_local_ip(),
+            "ip":       get_local_ip(),
             "username": USERNAME,
             "org_slug": get_org_slug(),
             "state":    "disabled",
@@ -173,15 +162,3 @@ def _trigger_broadcast():
         sock.close()
     except Exception:
         pass
-
-
-def _get_local_ip() -> str:
-    try:
-        import socket
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
-    except Exception:
-        return "127.0.0.1"

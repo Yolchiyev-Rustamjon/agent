@@ -1,5 +1,10 @@
 """
 core/keyboard.py — Klaviatura tugmalarini bloklash / ochish
+
+TUZATISH: 'delete' tugmasi qo'shildi
+  Sabab: Ctrl+Alt+Del Windows kernel darajasida ishlaydi (bloklab bo'lmaydi),
+  lekin 'delete' tugmasini alohida bloklash mumkin — Task Manager ochilishini
+  oldini oladi.
 """
 
 BLOCKED_KEYS = [
@@ -7,6 +12,7 @@ BLOCKED_KEYS = [
     "alt", "left alt", "right alt",
     "tab", "esc", "escape",
     "ctrl", "left ctrl", "right ctrl",
+    "delete",        # FIX: qo'shildi — Task Manager himoyasi
     "f1", "f2", "f3", "f4", "f5", "f6",
     "f7", "f8", "f9", "f10", "f11", "f12",
 ]

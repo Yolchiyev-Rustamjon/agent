@@ -4,31 +4,36 @@ core/lan_server.py — Har bir agentda ishlaydigan LAN server
 UDP 7748 — broadcast: org dagi PC lar bir-birini topadi
 TCP 7749 — HTTP: holat va buyruqlar
 
-Broadcast xabari:
-  {"pc_name": "PC-001", "ip": "10.0.1.5", "org_slug": "company"}
-
-HTTP endpoints:
-  GET  /status    → pc_name, ip, username, org_slug, holat
-  POST /command   → disable / enable (token tekshiruvi bilan)
+TUZATISHLAR:
+  1. start_lan_server() da o'zini DARHOL peers ga qo'shadi
+  2. Birinchi broadcast DARHOL yuboriladi (60s kutmaydi)
+  3. _listen_loop o'zining IP sini ham qabul qiladi (o'zini ko'radi)
+  4. get_local_ip() — ikki faylda takrorlanishi o'chirildi (bu yerda master)
 """
 
 import json
+import os
 import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-UDP_PORT  = 7748
-HTTP_PORT = 7749
+UDP_PORT           = 7748
+HTTP_PORT          = 7749
 BROADCAST_INTERVAL = 60   # sek
 
 _httpd          = None
 _broadcast_stop = threading.Event()
 
+APPDATA     = os.environ.get("APPDATA", "")
+PEERS_FILE  = os.path.join(APPDATA, "ADBioGuard", "peers.json")
+_peers_lock = threading.Lock()
+
 
 # ── Yordamchi ─────────────────────────────────────────────────────────────
 
 def get_local_ip() -> str:
+    """Master get_local_ip — disable_manager.py ham shu yerdan import qiladi."""
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
@@ -43,33 +48,47 @@ def get_pc_name() -> str:
     return socket.gethostname()
 
 
+def _build_my_info() -> dict:
+    """O'z PC ma'lumotlarini dict ko'rinishida qaytaradi."""
+    try:
+        from core.cert import get_org_slug
+        from core.config import USERNAME
+        from core.disable_manager import get_lock_state
+        return {
+            "pc_name":  get_pc_name(),
+            "ip":       get_local_ip(),
+            "username": USERNAME,
+            "org_slug": get_org_slug(),
+            "state":    get_lock_state(),
+            "last_seen": int(time.time()),
+        }
+    except Exception as e:
+        print(f"[lan] _build_my_info xato: {e}")
+        return {}
+
+
 # ── UDP Broadcast ──────────────────────────────────────────────────────────
 
 def _broadcast_loop():
-    """Har 60 sek UDP broadcast yuboradi — boshqa agentlar eshitadi."""
+    """
+    FIX 1: Birinchi broadcast DARHOL yuboriladi, keyin har 60 sek.
+    Oldin: while → sleep(60) → broadcast  (birinchi 60s kechikish)
+    Endi:  while → broadcast → sleep(60)  (darhol ko'rinadi)
+    """
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     sock.settimeout(1)
 
     while not _broadcast_stop.is_set():
         try:
-            from core.cert import get_org_slug
-            from core.config import USERNAME
-            from core.disable_manager import get_lock_state
-
-            msg = json.dumps({
-                "pc_name":  get_pc_name(),
-                "ip":       get_local_ip(),
-                "username": USERNAME,
-                "org_slug": get_org_slug(),
-                "state":    get_lock_state(),
-            }).encode()
-
-            sock.sendto(msg, ("<broadcast>", UDP_PORT))
+            info = _build_my_info()
+            if info:
+                msg = json.dumps(info).encode()
+                sock.sendto(msg, ("<broadcast>", UDP_PORT))
         except Exception as e:
             print(f"[lan-broadcast] xato: {e}")
 
-        # 60 sek kutamiz, lekin stop bo'lsa chiqamiz
+        # 60 sek kutamiz (0.1s lik bo'laklarda — stop ga tez javob)
         for _ in range(BROADCAST_INTERVAL * 10):
             if _broadcast_stop.is_set():
                 break
@@ -79,7 +98,11 @@ def _broadcast_loop():
 
 
 def _listen_loop():
-    """UDP broadcast ni eshitadi — boshqa agentlarni peers.json ga yozadi."""
+    """
+    FIX 2: O'zining broadcast ni ham qabul qiladi.
+    Oldin: o'z IP sini filtrlar edi → o'zini ko'rmaydi
+    Endi:  filtr yo'q, barcha xabarlar qabul qilinadi (o'z xabari ham)
+    """
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
@@ -96,7 +119,7 @@ def _listen_loop():
             ip   = info.get("ip") or addr[0]
             info["ip"] = ip
 
-            # Faqat bir xil org_slug
+            # Faqat bir xil org_slug — o'zini ham qabul qiladi
             from core.cert import get_org_slug
             my_slug = get_org_slug()
             if my_slug and info.get("org_slug") == my_slug:
@@ -111,20 +134,12 @@ def _listen_loop():
 
 # ── Peers.json ────────────────────────────────────────────────────────────
 
-import os
-APPDATA    = os.environ.get("APPDATA", "")
-PEERS_FILE = os.path.join(APPDATA, "ADBioGuard", "peers.json")
-_peers_lock = threading.Lock()
-
-
 def _update_peer(info: dict):
     """Topilgan PC ni peers.json ga qo'shadi/yangilaydi."""
-    import time as _time
-    info["last_seen"] = int(_time.time())
+    info["last_seen"] = int(time.time())
 
     with _peers_lock:
         peers = _load_peers_raw()
-        # IP bo'yicha yangilash
         found = False
         for i, p in enumerate(peers):
             if p.get("ip") == info.get("ip"):
@@ -148,13 +163,11 @@ def _load_peers_raw() -> list:
 
 
 def get_peers() -> list:
-    """Saqlangan peers ro'yxatini qaytaradi (offline bor bo'lsa ham)."""
+    """Saqlangan peers ro'yxatini qaytaradi."""
     with _peers_lock:
         peers = _load_peers_raw()
 
-    # Eski (>5 daqiqa) peers ni offline deb belgilaymiz
-    import time as _time
-    now = int(_time.time())
+    now = int(time.time())
     result = []
     for p in peers:
         last = p.get("last_seen", 0)
@@ -169,7 +182,7 @@ def get_peers() -> list:
 class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, format, *args):
-        pass
+        pass  # console log chiqarmaydi
 
     def _json(self, code: int, data: dict):
         body = json.dumps(data).encode()
@@ -185,12 +198,12 @@ class _Handler(BaseHTTPRequestHandler):
             from core.cert import get_org_slug
             from core.disable_manager import get_lock_state, is_disabled
             self._json(200, {
-                "pc_name":   get_pc_name(),
-                "ip":        get_local_ip(),
-                "username":  USERNAME,
-                "org_slug":  get_org_slug(),
-                "state":     get_lock_state(),
-                "disabled":  is_disabled(),
+                "pc_name":  get_pc_name(),
+                "ip":       get_local_ip(),
+                "username": USERNAME,
+                "org_slug": get_org_slug(),
+                "state":    get_lock_state(),
+                "disabled": is_disabled(),
             })
         else:
             self._json(404, {"error": "not found"})
@@ -211,8 +224,9 @@ class _Handler(BaseHTTPRequestHandler):
         # Token tekshiruvi
         token = payload.get("token", "")
         from core.offline import get_admin_token
+        import hmac as _hmac
         expected = get_admin_token()
-        if not expected or not __import__("hmac").compare_digest(token, expected):
+        if not expected or not _hmac.compare_digest(token, expected):
             self._json(403, {"error": "forbidden"})
             return
 
@@ -232,13 +246,23 @@ class _Handler(BaseHTTPRequestHandler):
 # ── Start / Stop ──────────────────────────────────────────────────────────
 
 def start_lan_server():
-    """UDP broadcast + listen + HTTP serverni ishga tushiradi."""
+    """
+    FIX 3: Ishga tushganda o'zini DARHOL peers ga qo'shadi.
+    Oldin: faqat broadcast yuboradi, o'zini ko'rmaydi
+    Endi:  _build_my_info() → _update_peer() → darhol ko'rinadi
+    """
     global _httpd
     _broadcast_stop.clear()
 
-    # UDP broadcast
+    # O'zini DARHOL ro'yxatga qo'shish
+    my_info = _build_my_info()
+    if my_info:
+        _update_peer(my_info)
+        print(f"[lan-server] o'zini qo'shdi: {my_info.get('ip')} ({my_info.get('pc_name')})")
+
+    # UDP broadcast — birinchi darhol yuboriladi
     threading.Thread(target=_broadcast_loop, daemon=True).start()
-    # UDP listen
+    # UDP listen — o'z xabarini ham qabul qiladi
     threading.Thread(target=_listen_loop, daemon=True).start()
     # HTTP server
     try:
