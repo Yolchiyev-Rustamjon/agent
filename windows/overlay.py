@@ -10,7 +10,7 @@ import time
 import webview
 
 _overlay_windows = []
-_overlay_threads = []
+_overlay_state = []
 _lock = threading.Lock()
 
 
@@ -43,78 +43,62 @@ def _topmost_loop(title: str, x: int, y: int, w: int, h: int, stop_event: thread
         time.sleep(0.5)
 
 
-def _run_overlay(x: int, y: int, w: int, h: int, overlay_url: str,
-                 title: str, stop_event: threading.Event, win_holder: list):
-    win = webview.create_window(
-        title,
-        url=overlay_url,
-        x=x,
-        y=y,
-        width=w,
-        height=h,
-        fullscreen=False,
-        frameless=True,
-        on_top=True,
-        easy_drag=False,
-        background_color="#020810",
-    )
-    win_holder[0] = win
-
-    def _on_shown():
-        time.sleep(0.3)
-        threading.Thread(
-            target=_topmost_loop,
-            args=(title, x, y, w, h, stop_event),
-            daemon=True,
-        ).start()
-
-    win.events.shown += _on_shown
-    webview.start(gui="edgechromium", debug=False, private_mode=False)
-
-
 def create_overlays(secondary_monitors: list, base_dir: str) -> None:
-    global _overlay_windows, _overlay_threads
-
     overlay_path = os.path.join(base_dir, "ui", "overlay.html")
     overlay_url = "file:///" + overlay_path.replace("\\", "/")
 
-    with _lock:
-        _overlay_windows.clear()
-        _overlay_threads.clear()
+    destroy_overlays()
 
     for index, (x, y, w, h) in enumerate(secondary_monitors, start=1):
-        stop_event = threading.Event()
-        win_holder = [None]
         title = f"AD BioGuard Overlay {index}"
+        stop_event = threading.Event()
 
-        thread = threading.Thread(
-            target=_run_overlay,
-            args=(x, y, w, h, overlay_url, title, stop_event, win_holder),
-            daemon=True,
+        window = webview.create_window(
+            title,
+            url=overlay_url,
+            x=x,
+            y=y,
+            width=w,
+            height=h,
+            fullscreen=False,
+            frameless=True,
+            on_top=True,
+            easy_drag=False,
+            background_color="#020810",
         )
-        thread.start()
+
+        def _on_shown(win_title=title, mx=x, my=y, mw=w, mh=h, evt=stop_event):
+            time.sleep(0.3)
+            threading.Thread(
+                target=_topmost_loop,
+                args=(win_title, mx, my, mw, mh, evt),
+                daemon=True,
+            ).start()
+
+        window.events.shown += _on_shown
 
         with _lock:
-            _overlay_windows.append((title, win_holder, stop_event))
-            _overlay_threads.append(thread)
+            _overlay_windows.append(window)
+            _overlay_state.append((title, stop_event))
 
-        print(f"[overlay] started @ {x},{y} {w}x{h} | {title}")
+        print(f"[overlay] ready @ {x},{y} {w}x{h} | {title}")
 
 
 def destroy_overlays() -> None:
     with _lock:
-        for title, win_holder, stop_event in _overlay_windows:
+        for title, stop_event in _overlay_state:
             stop_event.set()
-            win = win_holder[0]
-            if win:
-                try:
-                    win.destroy()
-                except Exception:
-                    pass
-
             hwnd = _find_hwnd_by_title(title)
             if hwnd:
                 ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)
 
+        for window in _overlay_windows:
+            try:
+                window.destroy()
+            except Exception:
+                pass
+
         _overlay_windows.clear()
-        _overlay_threads.clear()
+        _overlay_state.clear()
+
+
