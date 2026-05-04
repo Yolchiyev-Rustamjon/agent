@@ -14,6 +14,7 @@ from core.keyboard import start_keyboard_block, stop_keyboard_block
 from core.taskbar import hide_taskbar, show_taskbar
 from core.monitors import get_all_monitors, start_fullscreen_monitor, stop_fullscreen_monitor, find_bioguard_hwnd
 from windows.overlay import create_overlays, destroy_overlays
+from core.display_mode import switch_internal
 
 WM_WTSSESSION_CHANGE = 0x02B1
 WTS_SESSION_LOCK     = 0x7
@@ -38,6 +39,7 @@ def relock_system():
             pass
 
         # 1. Taskbarni DARHOL yashiramiz
+        switch_internal()
         hide_taskbar()
         start_keyboard_block()
 

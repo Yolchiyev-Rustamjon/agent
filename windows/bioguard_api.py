@@ -18,6 +18,7 @@ from core.keyboard import stop_keyboard_block
 from core.monitors import stop_fullscreen_monitor
 from core.taskbar import show_taskbar
 from core.autolock import start_autolock, stop_autolock
+from core.display_mode import switch_extend
 from core.offline import verify_offline, has_offline_creds
 from windows.overlay import destroy_overlays
 from api.client import api_post, api_get, is_online
@@ -299,6 +300,7 @@ class BioGuardAPI:
         show_taskbar()
         destroy_overlays()
         self._window.hide()
+        switch_extend()
         from core.disable_manager import set_lock_state
         set_lock_state("unlocked")
         self.start_autolock_monitor()
@@ -417,6 +419,7 @@ class BioGuardAPI:
             stop_fullscreen_monitor()
             show_taskbar()
             destroy_overlays()
+            switch_extend()
             self._window.destroy()
 
     # â”€â”€ Internal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

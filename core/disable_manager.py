@@ -11,6 +11,8 @@ import sys
 import threading
 import time
 
+from core.display_mode import switch_extend
+
 APPDATA       = os.environ.get("APPDATA", "")
 BIOGUARD_DIR  = os.path.join(APPDATA, "ADBioGuard")
 DISABLED_FLAG = os.path.join(BIOGUARD_DIR, "disabled.flag")
@@ -69,6 +71,7 @@ def do_disable():
         stop_fullscreen_monitor()
         show_taskbar()
         destroy_overlays()
+        switch_extend()
         if sm.MAIN_WINDOW:
             sm.MAIN_WINDOW.hide()
     except Exception as e:

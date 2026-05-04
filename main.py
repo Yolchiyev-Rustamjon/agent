@@ -32,9 +32,11 @@ import windows.session_monitor as _sm
 
 from core.lan_server import start_lan_server
 from core.disable_manager import set_lock_state
+from core.display_mode import switch_extend, switch_internal
 
 
 def main():
+    switch_internal()
     hide_taskbar()
     start_keyboard_block()
 
@@ -78,6 +80,7 @@ def main():
         stop_fullscreen_monitor()
         show_taskbar()
         destroy_overlays()
+        switch_extend()
 
     def _on_shown():
         start_fullscreen_monitor(px, py, pw, ph)
