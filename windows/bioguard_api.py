@@ -36,6 +36,7 @@ class BioGuardAPI:
         self._timeout       = 300
         self._admin_token   = ""      # FIX: __init__ da initiallanadi
         self._internet_monitor_started = False
+        self._unlock_scheduled = False
 
     # â”€â”€ Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     def get_config(self) -> str:
@@ -71,6 +72,7 @@ class BioGuardAPI:
                     "pc_id":    DEVICE_UUID,
                 })
                 self._session_id = data.get("session_id", "")
+                self._unlock_scheduled = False
                 if "timeout" in data:
                     self._timeout = int(data["timeout"])
                 if not self._internet_monitor_started:
@@ -116,7 +118,7 @@ class BioGuardAPI:
                 status = raw if isinstance(raw, str) else raw.get("status", "")
                 if status in ("completed", "verified"):
                     self._face_polling = False
-                    self._js("App.onVerified()")
+                    self._complete_verification()
                     return
                 elif status == "expired":
                     self._face_polling = False
@@ -161,7 +163,7 @@ class BioGuardAPI:
                 status = raw if isinstance(raw, str) else raw.get("status", "")
                 if status in ("completed", "verified"):
                     self._finger_polling = False
-                    self._js("App.onVerified()")
+                    self._complete_verification()
                     return
                 elif status == "expired":
                     self._finger_polling = False
@@ -218,7 +220,7 @@ class BioGuardAPI:
         def _run():
             from core.offline import verify_personal_offline
             if verify_personal_offline(password):
-                self._js("App.onVerified()")
+                self._complete_verification()
             else:
                 self._js("App.onOfflineRetry('Parol noto\\'g\\'ri')")
         threading.Thread(target=_run, daemon=True).start()
@@ -249,7 +251,7 @@ class BioGuardAPI:
                 self._js("App.onOfflineRetry('Internet mavjud â€” oddiy biometrik ishlating')")
                 return
             if verify_offline(username, password):
-                self._js("App.onVerified()")
+                self._complete_verification()
             else:
                 self._js("App.onOfflineRetry('Login yoki parol noto\\'g\\'ri')")
         threading.Thread(target=_run, daemon=True).start()
@@ -295,6 +297,7 @@ class BioGuardAPI:
 
     # â”€â”€ Qulfni ochish â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     def hide_lock(self):
+        self._unlock_scheduled = False
         stop_keyboard_block()
         stop_fullscreen_monitor()
         show_taskbar()
@@ -426,7 +429,7 @@ class BioGuardAPI:
     def _handle_auth_result(self, data: dict):
         status = data.get("status", "")
         if status == "verified":
-            self._js("App.onVerified()")
+            self._complete_verification()
         elif status == "blocked_user":
             self._js("App.onBlocked('Hisobingiz bloklangan, IT ga murojaat')")
         elif status == "blocked_device":
@@ -441,6 +444,23 @@ class BioGuardAPI:
         else:
             self._js("App.onBlocked('Bu qurilma o\\'chirilgan')")
 
+    def _complete_verification(self):
+        if self._unlock_scheduled:
+            return
+        self._unlock_scheduled = True
+        self._js("App.onVerified()")
+
+        def _unlock():
+            time.sleep(3)
+            try:
+                self.hide_lock()
+            except Exception:
+                pass
+            finally:
+                self._unlock_scheduled = False
+
+        threading.Thread(target=_unlock, daemon=True).start()
+
     def _js(self, code: str):
         try:
             self._window.evaluate_js(code)
@@ -450,6 +470,9 @@ class BioGuardAPI:
     @staticmethod
     def _esc(s: str) -> str:
         return s.replace("'", "\\'").replace("\n", " ")
+
+
+
 
 
 
