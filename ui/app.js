@@ -9,7 +9,9 @@ const App = (() => {
   let config        = {};
   let cameraStream  = null;
   let currentScreen = 'init';
-  let screenStack   = [];   // navigation history for â† Back
+  let screenStack   = [];   // navigation history for ← Back
+  let faceQualityTimer = null;
+  let lastFaceQuality  = null;
 
   /* â”€â”€ Boot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   async function init() {
