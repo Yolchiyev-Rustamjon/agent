@@ -313,7 +313,8 @@ const App = (() => {
         video.play();
         setFaceStatus('active', 'Camera active â€” look at the camera');
         const btn = document.getElementById('capture-btn');
-        if (btn) btn.disabled = false;
+        if (btn) btn.disabled = true;
+        startFaceQualityMonitor();
       })
       .catch(err => {
         setFaceStatus('error', 'Camera denied: ' + err.message);
@@ -323,6 +324,11 @@ const App = (() => {
   }
 
   function stopCamera() {
+    if (faceQualityTimer) {
+      clearInterval(faceQualityTimer);
+      faceQualityTimer = null;
+    }
+    lastFaceQuality = null;
     if (cameraStream) {
       cameraStream.getTracks().forEach(t => t.stop());
       cameraStream = null;
@@ -331,12 +337,119 @@ const App = (() => {
     if (video) video.srcObject = null;
   }
 
+  function startFaceQualityMonitor() {
+    if (faceQualityTimer) clearInterval(faceQualityTimer);
+    faceQualityTimer = setInterval(() => {
+      const video = document.getElementById('camera-video');
+      if (!video || !video.srcObject || video.readyState < 2) return;
+      const quality = analyzeFaceFrame(video);
+      lastFaceQuality = quality;
+      updateFaceQualityUI(quality);
+    }, 900);
+  }
+
+  function analyzeFaceFrame(video) {
+    const sample = document.createElement('canvas');
+    sample.width = 160;
+    sample.height = 120;
+    const ctx = sample.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0, sample.width, sample.height);
+    const { data } = ctx.getImageData(0, 0, sample.width, sample.height);
+
+    let sum = 0;
+    let sumSq = 0;
+    let edgeSum = 0;
+    let prevGray = 0;
+    let pixels = 0;
+
+    for (let i = 0; i < data.length; i += 4) {
+      const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      sum += gray;
+      sumSq += gray * gray;
+      if (pixels > 0) edgeSum += Math.abs(gray - prevGray);
+      prevGray = gray;
+      pixels += 1;
+    }
+
+    const brightness = sum / pixels;
+    const variance = Math.max(0, sumSq / pixels - brightness * brightness);
+    const contrast = Math.sqrt(variance);
+    const sharpness = edgeSum / Math.max(1, pixels - 1);
+
+    const issues = [];
+    if (brightness < 70) issues.push('too_dark');
+    if (brightness > 185) issues.push('too_bright');
+    if (contrast < 38) issues.push('low_contrast');
+    if (sharpness < 12) issues.push('blurry');
+
+    return {
+      brightness,
+      contrast,
+      sharpness,
+      ok: issues.length === 0,
+      issues,
+    };
+  }
+
+  function updateFaceQualityUI(quality) {
+    const btn = document.getElementById('capture-btn');
+    if (!btn) return;
+    if (quality.ok) {
+      btn.disabled = false;
+      btn.innerHTML = '??? &nbsp; Capture &amp; Verify';
+      setFaceStatus('active', 'Lighting good - look straight at the camera');
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '??? &nbsp; Improve Lighting';
+
+    if (quality.issues.includes('too_dark')) {
+      setFaceStatus('warning', 'Too dark - face the light or raise screen brightness');
+      return;
+    }
+    if (quality.issues.includes('too_bright')) {
+      setFaceStatus('warning', 'Too bright - reduce direct light on your face');
+      return;
+    }
+    if (quality.issues.includes('blurry')) {
+      setFaceStatus('warning', 'Image is soft - hold still and move closer');
+      return;
+    }
+    setFaceStatus('warning', 'Low contrast - move to more even lighting');
+  }
+
+  function enhanceFrame(canvas, ctx) {
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = img.data;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    }
+    const brightness = sum / (data.length / 4);
+    const gain = Math.min(1.28, Math.max(0.82, 132 / Math.max(1, brightness)));
+
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = Math.min(255, data[i] * gain);
+      data[i + 1] = Math.min(255, data[i + 1] * gain);
+      data[i + 2] = Math.min(255, data[i + 2] * gain);
+    }
+
+    ctx.putImageData(img, 0, 0);
+  }
+
   function captureFrame() {
     const video = document.getElementById('camera-video');
     if (!video || !video.srcObject) {
       setFaceStatus('error', 'Camera not ready');
       return;
     }
+    const quality = lastFaceQuality || analyzeFaceFrame(video);
+    if (!quality.ok) {
+      updateFaceQualityUI(quality);
+      return;
+    }
+
     const canvas = document.getElementById('camera-canvas');
     canvas.width  = video.videoWidth  || 640;
     canvas.height = video.videoHeight || 480;
@@ -344,11 +457,15 @@ const App = (() => {
       setFaceStatus('error', 'Frame not ready, try again');
       return;
     }
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0);
-    const b64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    enhanceFrame(canvas, ctx);
+    const b64 = canvas.toDataURL('image/jpeg', 0.88).split(',')[1];
 
     const btn = document.getElementById('capture-btn');
     btn.disabled = true;

@@ -1,4 +1,4 @@
-/* ═══════════════════════════════════════════════════════════════
+﻿/* ═══════════════════════════════════════════════════════════════
    AD BioGuard — Premium Biometric Terminal
    Design: Cold military-grade security aesthetic
    Font: Rajdhani (geometric display) + DM Mono (data)
@@ -505,6 +505,7 @@ body::after {
 .status-indicator.idle    { background: var(--text-dim); }
 .status-indicator.active  { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 .status-indicator.verifying { background: var(--amber); animation: blink 0.8s infinite; }
+.status-indicator.warning { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
 .status-indicator.success { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .status-indicator.error   { background: var(--red); box-shadow: 0 0 6px var(--red); }
 
