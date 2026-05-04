@@ -1,104 +1,156 @@
 ﻿"""
-windows/overlay.py â€” Ikkilamchi monitorlar uchun overlay oynalarini boshqarish.
+windows/overlay.py - Ikkilamchi monitorlar uchun native blackout overlay.
 """
 
-import ctypes
-import os
 import threading
 import time
+import uuid
 
-import webview
+import win32api
+import win32con
+import win32gui
 
 _overlay_windows = []
-_overlay_state = []
 _lock = threading.Lock()
 
 
-def _find_hwnd_by_title(title: str):
-    user32 = ctypes.windll.user32
-    return user32.FindWindowW(None, title)
-
-
-def _topmost_loop(title: str, x: int, y: int, w: int, h: int, stop_event: threading.Event):
-    user32 = ctypes.windll.user32
-    hwnd_topmost = -1
-    swp_framechanged = 0x0020
-    swp_showwindow = 0x0040
-
-    while not stop_event.is_set():
-        hwnd = _find_hwnd_by_title(title)
-        if hwnd:
+def _overlay_wndproc(stop_event):
+    def _proc(hwnd, msg, wparam, lparam):
+        if msg == win32con.WM_CLOSE:
             try:
-                user32.SetWindowPos(
-                    hwnd,
-                    hwnd_topmost,
-                    x,
-                    y,
-                    w,
-                    h,
-                    swp_framechanged | swp_showwindow,
-                )
+                win32gui.DestroyWindow(hwnd)
             except Exception:
-                break
-        time.sleep(0.5)
+                pass
+            return 0
+
+        if msg == win32con.WM_DESTROY:
+            stop_event.set()
+            win32gui.PostQuitMessage(0)
+            return 0
+
+        return win32gui.DefWindowProc(hwnd, msg, wparam, lparam)
+
+    return _proc
+
+
+def _enforce_topmost(hwnd: int, x: int, y: int, w: int, h: int, stop_event: threading.Event):
+    while not stop_event.is_set():
+        try:
+            win32gui.SetWindowPos(
+                hwnd,
+                win32con.HWND_TOPMOST,
+                x,
+                y,
+                w,
+                h,
+                win32con.SWP_SHOWWINDOW,
+            )
+        except Exception:
+            break
+        time.sleep(0.2)
+
+
+def _run_overlay(x: int, y: int, w: int, h: int, title: str,
+                 stop_event: threading.Event, ready_event: threading.Event, holder: dict):
+    class_name = f"ADBioGuardOverlay_{uuid.uuid4().hex}"
+    hinstance = win32api.GetModuleHandle(None)
+
+    wc = win32gui.WNDCLASS()
+    wc.hInstance = hinstance
+    wc.lpszClassName = class_name
+    wc.lpfnWndProc = _overlay_wndproc(stop_event)
+    wc.hbrBackground = win32gui.GetStockObject(win32con.BLACK_BRUSH)
+
+    class_atom = win32gui.RegisterClass(wc)
+
+    hwnd = win32gui.CreateWindowEx(
+        win32con.WS_EX_TOPMOST | win32con.WS_EX_TOOLWINDOW,
+        class_atom,
+        title,
+        win32con.WS_POPUP,
+        x,
+        y,
+        w,
+        h,
+        0,
+        0,
+        hinstance,
+        None,
+    )
+
+    holder["hwnd"] = hwnd
+    holder["class_name"] = class_name
+
+    win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+    win32gui.UpdateWindow(hwnd)
+    win32gui.SetWindowPos(
+        hwnd,
+        win32con.HWND_TOPMOST,
+        x,
+        y,
+        w,
+        h,
+        win32con.SWP_SHOWWINDOW,
+    )
+
+    threading.Thread(
+        target=_enforce_topmost,
+        args=(hwnd, x, y, w, h, stop_event),
+        daemon=True,
+    ).start()
+
+    ready_event.set()
+    win32gui.PumpMessages()
+
+    try:
+        win32gui.UnregisterClass(class_name, hinstance)
+    except Exception:
+        pass
 
 
 def create_overlays(secondary_monitors: list, base_dir: str) -> None:
-    overlay_path = os.path.join(base_dir, "ui", "overlay.html")
-    overlay_url = "file:///" + overlay_path.replace("\\", "/")
-
     destroy_overlays()
 
     for index, (x, y, w, h) in enumerate(secondary_monitors, start=1):
         title = f"AD BioGuard Overlay {index}"
         stop_event = threading.Event()
+        ready_event = threading.Event()
+        holder = {"hwnd": None, "class_name": None}
 
-        window = webview.create_window(
-            title,
-            url=overlay_url,
-            x=x,
-            y=y,
-            width=w,
-            height=h,
-            fullscreen=False,
-            frameless=True,
-            on_top=True,
-            easy_drag=False,
-            background_color="#020810",
+        thread = threading.Thread(
+            target=_run_overlay,
+            args=(x, y, w, h, title, stop_event, ready_event, holder),
+            daemon=True,
         )
-
-        def _on_shown(win_title=title, mx=x, my=y, mw=w, mh=h, evt=stop_event):
-            time.sleep(0.3)
-            threading.Thread(
-                target=_topmost_loop,
-                args=(win_title, mx, my, mw, mh, evt),
-                daemon=True,
-            ).start()
-
-        window.events.shown += _on_shown
+        thread.start()
+        ready_event.wait(timeout=2)
 
         with _lock:
-            _overlay_windows.append(window)
-            _overlay_state.append((title, stop_event))
+            _overlay_windows.append({
+                "title": title,
+                "thread": thread,
+                "stop_event": stop_event,
+                "holder": holder,
+            })
 
-        print(f"[overlay] ready @ {x},{y} {w}x{h} | {title}")
+        print(f"[overlay] native blocker @ {x},{y} {w}x{h} | {title}")
 
 
 def destroy_overlays() -> None:
     with _lock:
-        for title, stop_event in _overlay_state:
-            stop_event.set()
-            hwnd = _find_hwnd_by_title(title)
-            if hwnd:
-                ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)
+        overlays = list(_overlay_windows)
+        _overlay_windows.clear()
 
-        for window in _overlay_windows:
+    for overlay in overlays:
+        overlay["stop_event"].set()
+        hwnd = overlay["holder"].get("hwnd")
+        if hwnd:
             try:
-                window.destroy()
+                win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
             except Exception:
                 pass
 
-        _overlay_windows.clear()
-        _overlay_state.clear()
-
-
+    for overlay in overlays:
+        thread = overlay["thread"]
+        if thread.is_alive():
+            thread.join(timeout=1)
