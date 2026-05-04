@@ -1,17 +1,17 @@
-/**
- * AD BioGuard — Frontend Application
- * Navigation stack: select → face-select / finger-select → action screens
+﻿/**
+ * AD BioGuard â€” Frontend Application
+ * Navigation stack: select â†’ face-select / finger-select â†’ action screens
  */
 
 const App = (() => {
 
-  /* ── State ───────────────────────────────────────────────────── */
+  /* â”€â”€ State â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   let config        = {};
   let cameraStream  = null;
   let currentScreen = 'init';
-  let screenStack   = [];   // navigation history for ← Back
+  let screenStack   = [];   // navigation history for â† Back
 
-  /* ── Boot ────────────────────────────────────────────────────── */
+  /* â”€â”€ Boot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   async function init() {
     startClock();
     await waitForPywebview();
@@ -27,7 +27,7 @@ const App = (() => {
     document.getElementById('header-user').textContent =
       config.username.toUpperCase();
     document.getElementById('select-username').textContent =
-      `WORKSTATION LOCKED  ·  ${config.username.toUpperCase()}`;
+      `WORKSTATION LOCKED  Â·  ${config.username.toUpperCase()}`;
 
     if (config.demo_mode)
       document.getElementById('header-mode').style.display = 'inline';
@@ -56,14 +56,14 @@ const App = (() => {
 
     setInitStatus('Session starting...');
 
-    // 2. Internet yo'q — offline rejim
+    // 2. Internet yo'q â€” offline rejim
     if (!config.online) {
-      // Org bilan → admin username + parol (adauth.tech)
+      // Org bilan â†’ admin username + parol (adauth.tech)
       if (config.has_offline) {
         sleep(400).then(() => showScreen('offline-admin', false));
         return;
       }
-      // Orgsiz → faqat parol
+      // Orgsiz â†’ faqat parol
       if (config.has_personal_offline) {
         sleep(400).then(() => showScreen('offline', false));
         return;
@@ -73,7 +73,7 @@ const App = (() => {
       return;
     }
 
-    // 4. Oddiy holatda — session boshlash
+    // 4. Oddiy holatda â€” session boshlash
     await callApi('start_session');
   }
 
@@ -84,9 +84,9 @@ const App = (() => {
     }
   }
 
-  /* ══════════════════════════════════════════════════════════════
-     SETUP — Aktivatsiya (doc 02)
-  ══════════════════════════════════════════════════════════════ */
+  /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     SETUP â€” Aktivatsiya (doc 02)
+  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
   function showScreen(name, push = true) {
     if (push && currentScreen !== 'init') screenStack.push(currentScreen);
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -109,7 +109,7 @@ const App = (() => {
     if (orgStatus) {
       orgStatus.style.display = 'block';
       if (orgText) orgText.textContent = msg;
-      if (orgBtn)  { orgBtn.disabled = false; orgBtn.innerHTML = '→ &nbsp; Aktivatsiya'; }
+      if (orgBtn)  { orgBtn.disabled = false; orgBtn.innerHTML = 'â†’ &nbsp; Aktivatsiya'; }
     }
   }
 
@@ -138,7 +138,7 @@ const App = (() => {
     await callApi('activate_personal', email, password);
   }
 
-  // ── Admin parol o'rnatish (aktivatsiyadan keyin, MAJBURIY) ──────
+  // â”€â”€ Admin parol o'rnatish (aktivatsiyadan keyin, MAJBURIY) â”€â”€â”€â”€â”€â”€
   async function submitAdminPasswordSetup() {
     const pw1    = document.getElementById('setup-admin-pw')?.value;
     const pw2    = document.getElementById('setup-admin-pw2')?.value;
@@ -162,7 +162,7 @@ const App = (() => {
   }
 
   function onAdminPasswordSet() {
-    // Admin parol saqlandi → session boshlash
+    // Admin parol saqlandi â†’ session boshlash
     sleep(500).then(async () => {
       try {
         const raw = await pywebview.api.get_config();
@@ -178,10 +178,10 @@ const App = (() => {
     const btn    = document.getElementById('setup-admin-btn');
     if (errEl) errEl.style.display = 'flex';
     if (errTxt) errTxt.textContent = msg;
-    if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Saqlash'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = 'â†’ &nbsp; Saqlash'; }
   }
 
-  // ── Offline parol o'rnatish (setup dan keyin) ─────────────────
+  // â”€â”€ Offline parol o'rnatish (setup dan keyin) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   async function submitOfflineSetup() {
     const pw1 = document.getElementById('offline-setup-pw')?.value;
     const pw2 = document.getElementById('offline-setup-pw2')?.value;
@@ -205,7 +205,7 @@ const App = (() => {
   }
 
   function onPersonalOfflineSet() {
-    // Parol saqlandi — session boshlash
+    // Parol saqlandi â€” session boshlash
     sleep(600).then(async () => {
       try {
         const raw = await pywebview.api.get_config();
@@ -221,11 +221,11 @@ const App = (() => {
     const btn      = document.getElementById('offline-setup-btn');
     if (statusEl) statusEl.style.display = 'flex';
     if (statusTx) statusTx.textContent = msg;
-    if (btn)     { btn.disabled = false; btn.innerHTML = '→ &nbsp; Saqlash'; }
+    if (btn)     { btn.disabled = false; btn.innerHTML = 'â†’ &nbsp; Saqlash'; }
   }
 
   function skipOfflineSetup() {
-    // O'tkazib yuborsa — session boshlash
+    // O'tkazib yuborsa â€” session boshlash
     sleep(200).then(async () => {
       try {
         const raw = await pywebview.api.get_config();
@@ -235,9 +235,10 @@ const App = (() => {
     });
   }
 
-  /* ── Internet monitoring (doc 06) ────────────────────────────── */
+  /* â”€â”€ Internet monitoring (doc 06) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function onInternetLost() {
     stopCamera();
+    callApi('stop_face_poll');
     callApi('stop_finger_poll');
     if (config.has_offline) {
       showScreen('offline-admin', false);
@@ -257,30 +258,31 @@ const App = (() => {
     }
   }
 
-  /* ── Screen navigation ───────────────────────────────────────── */
+  /* â”€â”€ Screen navigation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function goBack() {
     stopCamera();
+    callApi('stop_face_poll');
     callApi('stop_finger_poll');
     const prev = screenStack.pop();
     if (prev) showScreen(prev, false);
     else      showScreen('select', false);
   }
 
-  /* ── Session ────────────────────────────────────────────────────*/
+  /* â”€â”€ Session â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€*/
   function onSessionReady(sessionId) {
-    setInitStatus('Session established · ' + sessionId.slice(0, 8) + '...');
+    setInitStatus('Session established Â· ' + sessionId.slice(0, 8) + '...');
     sleep(400).then(() => showScreen('select', false));
   }
 
-  /* ── Main method select ──────────────────────────────────────── */
+  /* â”€â”€ Main method select â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function selectMethod(method) {
     if (method === 'face')   showScreen('face-select');
     else                     showScreen('finger-select');
   }
 
-  /* ══════════════════════════════════════════════════════════════
-     FACE — WEBCAM
-  ══════════════════════════════════════════════════════════════ */
+  /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     FACE â€” WEBCAM
+  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
   function startFaceWebcam() {
     showScreen('face');
     setFaceStatus('idle', 'Opening camera...');
@@ -292,7 +294,7 @@ const App = (() => {
         <div style="display:flex;flex-direction:column;align-items:center;
              justify-content:center;height:100%;gap:10px;
              font-family:var(--font-mono);color:var(--text-muted);">
-          <div style="font-size:32px;opacity:0.3">⬡</div>
+          <div style="font-size:32px;opacity:0.3">â¬¡</div>
           <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">
             No camera device found</div>
           <div style="font-size:10px;color:var(--text-dim)">
@@ -309,7 +311,7 @@ const App = (() => {
         const video = document.getElementById('camera-video');
         video.srcObject = stream;
         video.play();
-        setFaceStatus('active', 'Camera active — look at the camera');
+        setFaceStatus('active', 'Camera active â€” look at the camera');
         const btn = document.getElementById('capture-btn');
         if (btn) btn.disabled = false;
       })
@@ -358,8 +360,8 @@ const App = (() => {
 
   function onFaceRetry(reason) {
     const btn = document.getElementById('capture-btn');
-    if (btn) { btn.disabled = false; btn.innerHTML = '⊙ &nbsp; Capture &amp; Verify'; }
-    setFaceStatus('error', reason + ' — try again');
+    if (btn) { btn.disabled = false; btn.innerHTML = 'âŠ™ &nbsp; Capture &amp; Verify'; }
+    setFaceStatus('error', reason + ' â€” try again');
     startFaceWebcam();
   }
 
@@ -370,9 +372,9 @@ const App = (() => {
     if (txt) txt.textContent = text;
   }
 
-  /* ══════════════════════════════════════════════════════════════
-     FACE — PHONE QR
-  ══════════════════════════════════════════════════════════════ */
+  /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     FACE â€” PHONE QR
+  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
   function startFaceQR() {
     showScreen('face-qr');
     const blink  = document.getElementById('face-qr-blink');
@@ -428,9 +430,9 @@ const App = (() => {
     if (remaining < 10) bar.style.background = 'var(--red)';
   }
 
-  /* ══════════════════════════════════════════════════════════════
-     FINGERPRINT — QR
-  ══════════════════════════════════════════════════════════════ */
+  /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     FINGERPRINT â€” QR
+  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
   function startFingerQR() {
     showScreen('finger');
     const blink  = document.getElementById('qr-blink');
@@ -490,22 +492,23 @@ const App = (() => {
     const status = document.getElementById('qr-status-text');
     const blink  = document.getElementById('qr-blink');
     const bar    = document.getElementById('timer-bar');
-    if (status) status.textContent = 'QR expired — go back and try again';
+    if (status) status.textContent = 'QR expired â€” go back and try again';
     if (blink)  blink.style.background = 'var(--red)';
     if (bar)    { bar.style.width = '0%'; bar.style.background = 'var(--red)'; }
   }
 
-  /* ══════════════════════════════════════════════════════════════
-     VERIFIED — any method leads here
-  ══════════════════════════════════════════════════════════════ */
+  /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     VERIFIED â€” any method leads here
+  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
   function onVerified() {
     stopCamera();
+    callApi('stop_face_poll');
     callApi('stop_finger_poll');
 
     const methodMap = {
-      'face':       'Face · Webcam',
-      'face-qr':    'Face · Phone Camera',
-      'finger':     'Fingerprint · Phone',
+      'face':       'Face Â· Webcam',
+      'face-qr':    'Face Â· Phone Camera',
+      'finger':     'Fingerprint Â· Phone',
     };
     const label = methodMap[currentScreen] || 'Biometric';
     document.getElementById('success-method').textContent =
@@ -526,19 +529,38 @@ const App = (() => {
     setTimeout(_hide, 4500); // fallback
   }
 
-  /* ── Error ───────────────────────────────────────────────────── */
+  /* â”€â”€ Error â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  function onOfflineMode() {
+    if (config.has_offline) {
+      showScreen('offline-admin', false);
+      return;
+    }
+    if (config.has_personal_offline) {
+      showScreen('offline', false);
+      return;
+    }
+    setInitStatus("Internet yo'q. IT administratorga murojaat qiling.");
+    showScreen('init', false);
+  }
+
+  function onSessionError(msg) {
+    setInitStatus('Session error: ' + msg);
+    showScreen('init', false);
+  }
+
   function onError(msg) { setInitStatus('Error: ' + msg); }
 
-  /* ── Blocked (doc 05) ────────────────────────────────────────── */
+  /* â”€â”€ Blocked (doc 05) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function onBlocked(message) {
     stopCamera();
+    callApi('stop_face_poll');
     callApi('stop_finger_poll');
     const el = document.getElementById('blocked-message');
     if (el) el.textContent = message;
     showScreen('blocked', false);
   }
 
-  /* ── Auto-lock warning (doc 04) ─────────────────────────────── */
+  /* â”€â”€ Auto-lock warning (doc 04) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function onAutolockWarning(secondsLeft) {
     const overlay = document.getElementById('autolock-overlay');
     const countdown = document.getElementById('autolock-countdown');
@@ -564,7 +586,7 @@ const App = (() => {
     await callApi('extend_session');
   }
 
-  /* ── Offline login (doc 06) ──────────────────────────────────── */
+  /* â”€â”€ Offline login (doc 06) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function onOfflineRetry(message) {
     // Shaxsiy offline ekrani
     const row = document.getElementById('offline-status-row');
@@ -572,17 +594,17 @@ const App = (() => {
     const btn = document.getElementById('offline-submit-btn');
     if (row) row.style.display = 'flex';
     if (txt) txt.textContent = message;
-    if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Kirish'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = 'â†’ &nbsp; Kirish'; }
     // Admin offline ekrani
     const arow = document.getElementById('offline-admin-status-row');
     const atxt = document.getElementById('offline-admin-status-text');
     const abtn = document.getElementById('offline-admin-btn');
     if (arow) arow.style.display = 'flex';
     if (atxt) atxt.textContent = message;
-    if (abtn) { abtn.disabled = false; abtn.innerHTML = '→ &nbsp; Kirish'; }
+    if (abtn) { abtn.disabled = false; abtn.innerHTML = 'â†’ &nbsp; Kirish'; }
   }
 
-  // Org admin — adauth.tech login/parol
+  // Org admin â€” adauth.tech login/parol
   async function submitAdminOfflineLogin() {
     const username = document.getElementById('offline-admin-username')?.value?.trim();
     const password = document.getElementById('offline-admin-password')?.value;
@@ -597,7 +619,7 @@ const App = (() => {
     await callApi('offline_login', username, password);
   }
 
-  // Shaxsiy — foydalanuvchi o'zi o'rnatgan parol
+  // Shaxsiy â€” foydalanuvchi o'zi o'rnatgan parol
   async function submitOfflineLogin() {
     const password = document.getElementById('offline-password')?.value;
     if (!password) {
@@ -611,9 +633,9 @@ const App = (() => {
     await callApi('personal_offline_login', password);
   }
 
-  /* ══════════════════════════════════════════════════════════════
+  /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      ADMIN PANEL
-  ══════════════════════════════════════════════════════════════ */
+  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
   let _adminToken = '';
   let _refreshInterval = null;
 
@@ -625,7 +647,7 @@ const App = (() => {
     const err = document.getElementById('admin-panel-error');
     if (err) err.style.display = 'none';
     const btn = document.getElementById('admin-panel-btn');
-    if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Kirish'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = 'â†’ &nbsp; Kirish'; }
   }
 
   async function submitAdminPanelLogin() {
@@ -653,7 +675,7 @@ const App = (() => {
   function onAdminLoginFail(msg) {
     const btn = document.getElementById('admin-panel-btn');
     const err = document.getElementById('admin-panel-error');
-    if (btn) { btn.disabled = false; btn.innerHTML = '→ &nbsp; Kirish'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = 'â†’ &nbsp; Kirish'; }
     if (err) { err.style.display = 'flex'; err.querySelector('.status-text').textContent = msg; }
   }
 
@@ -684,7 +706,7 @@ const App = (() => {
     const row = document.querySelector(`[data-peer-ip="${ip}"]`);
     if (row) {
       const stateEl = row.querySelector('.admin-peer-state');
-      if (stateEl) stateEl.innerHTML = '⚫ OFFLINE';
+      if (stateEl) stateEl.innerHTML = 'âš« OFFLINE';
       stateEl.style.color = 'var(--text-muted)';
     }
   }
@@ -699,10 +721,10 @@ const App = (() => {
   }
 
   function _stateInfo(state) {
-    if (state === 'locked')   return { dot: '🔴', text: 'LOCKED',   color: 'var(--red)'       };
-    if (state === 'unlocked') return { dot: '🟢', text: 'ACTIVE',   color: 'var(--green)'     };
-    if (state === 'disabled') return { dot: '🟡', text: 'DISABLED', color: 'var(--amber)'     };
-    return                           { dot: '⚫', text: 'OFFLINE',  color: 'var(--text-muted)' };
+    if (state === 'locked')   return { dot: 'ðŸ”´', text: 'LOCKED',   color: 'var(--red)'       };
+    if (state === 'unlocked') return { dot: 'ðŸŸ¢', text: 'ACTIVE',   color: 'var(--green)'     };
+    if (state === 'disabled') return { dot: 'ðŸŸ¡', text: 'DISABLED', color: 'var(--amber)'     };
+    return                           { dot: 'âš«', text: 'OFFLINE',  color: 'var(--text-muted)' };
   }
 
   function _renderPeers(peers) {
@@ -732,13 +754,13 @@ const App = (() => {
     <div class="admin-peer-row" data-peer-ip="${ip}" id="peer-${id}">
       <div class="admin-peer-info">
         <div class="admin-peer-name">${p.pc_name || ip}</div>
-        <div class="admin-peer-meta font-mono">${ip}&nbsp;·&nbsp;${p.username || ''}</div>
+        <div class="admin-peer-meta font-mono">${ip}&nbsp;Â·&nbsp;${p.username || ''}</div>
       </div>
       <div class="admin-peer-state" style="color:${s.color}">${s.dot} ${s.text}</div>
       <div class="admin-peer-actions">
         ${off ? '' : dis
-          ? `<button class="btn btn-sm btn-ghost" onclick="App.peerEnable('${ip}')">▶ Enable</button>`
-          : `<button class="btn btn-sm btn-ghost" onclick="App.peerDisable('${ip}')">⏸ Disable</button>`
+          ? `<button class="btn btn-sm btn-ghost" onclick="App.peerEnable('${ip}')">â–¶ Enable</button>`
+          : `<button class="btn btn-sm btn-ghost" onclick="App.peerDisable('${ip}')">â¸ Disable</button>`
         }
       </div>
     </div>`;
@@ -751,7 +773,7 @@ const App = (() => {
     if (row) {
       row.outerHTML = _peerRowHTML(peer);
     } else {
-      // Yangi peer — ro'yxatga qo'shamiz
+      // Yangi peer â€” ro'yxatga qo'shamiz
       const list = document.getElementById('admin-peer-list');
       const empty = list?.querySelector('.admin-empty');
       if (empty) empty.remove();
@@ -787,7 +809,7 @@ const App = (() => {
     showScreen('select', false);
   }
 
-  // ── Confirm modal ─────────────────────────────────────────────
+  // â”€â”€ Confirm modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   let _confirmCallback = null;
 
   function _showConfirm(msg, onYes) {
@@ -808,7 +830,7 @@ const App = (() => {
     _confirmCallback = null;
   }
 
-  /* ── Dev ─────────────────────────────────────────────────────── */
+  /* â”€â”€ Dev â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   async function devUnlock() {
     try { await pywebview.api.dev_unlock(); }
     catch(e) { onVerified(); }
@@ -818,7 +840,7 @@ const App = (() => {
     catch(e) { window.close(); }
   }
 
-  /* ── Clock ───────────────────────────────────────────────────── */
+  /* â”€â”€ Clock â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function startClock() {
     const el = document.getElementById('header-clock');
     const tick = () => {
@@ -828,7 +850,7 @@ const App = (() => {
     tick(); setInterval(tick, 1000);
   }
 
-  /* ── Helpers ─────────────────────────────────────────────────── */
+  /* â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function setInitStatus(text) {
     const el = document.getElementById('init-status');
     if (el) el.textContent = text;
@@ -845,10 +867,10 @@ const App = (() => {
 
   function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-  /* ── Boot ────────────────────────────────────────────────────── */
+  /* â”€â”€ Boot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   window.addEventListener('DOMContentLoaded', init);
 
-  /* ── Public ──────────────────────────────────────────────────── */
+  /* â”€â”€ Public â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   return {
     // Python chaqiradi
     onSessionReady, onFaceRetry, onVerified, onError,
@@ -857,7 +879,7 @@ const App = (() => {
     onQRExpired, setStatus,
     onBlocked, onAutolockWarning, onOfflineRetry,
     onActivated, onSetupStatus, onSetupError,
-    onInternetLost, onInternetRestored,
+    onInternetLost, onInternetRestored, onOfflineMode, onSessionError,
     onPersonalOfflineSet, onPersonalOfflineError,
     onAdminPasswordSet, onAdminPasswordError,
     onAdminLoginOk, onAdminLoginFail,
@@ -885,3 +907,5 @@ const App = (() => {
   };
 
 })();
+
+

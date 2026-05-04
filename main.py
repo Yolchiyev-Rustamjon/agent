@@ -1,13 +1,13 @@
-"""
-AD BioGuard — Desktop Biometric Lock Agent
-main.py — Asosiy kirish nuqtasi
+﻿"""
+AD BioGuard â€” Desktop Biometric Lock Agent
+main.py â€” Asosiy kirish nuqtasi
 """
 
 import os
 import sys
 import ctypes
 
-# Faqat bitta instance — mutex
+# Faqat bitta instance â€” mutex
 _mutex = ctypes.windll.kernel32.CreateMutexW(None, True, "ADBioGuardMutex")
 if ctypes.windll.kernel32.GetLastError() == 183:
     sys.exit(0)
@@ -93,16 +93,17 @@ def main():
     window.expose(api.start_session)
     window.expose(api.capture_face)
     window.expose(api.start_face_qr_poll)
+    window.expose(api.stop_face_poll)
     window.expose(api.start_finger_poll)
     window.expose(api.stop_finger_poll)
     window.expose(api.hide_lock)
     window.expose(api.dev_exit)
-    # Doc 06 — offline login
+    # Doc 06 â€” offline login
     window.expose(api.offline_login)
-    # Doc 04 — auto-lock
+    # Doc 04 â€” auto-lock
     window.expose(api.start_autolock_monitor)
     window.expose(api.extend_session)
-    # Doc 02 — aktivatsiya
+    # Doc 02 â€” aktivatsiya
     window.expose(api.activate_org)
     window.expose(api.activate_personal)
     window.expose(api.start_internet_monitor)
@@ -128,7 +129,7 @@ def main():
 
     start_session_monitor()
 
-    # storage_path olib tashlandi — file:// URL bilan conflict qiladi
+    # storage_path olib tashlandi â€” file:// URL bilan conflict qiladi
     webview.start(
         gui='edgechromium',
         debug=DEV_MODE,
