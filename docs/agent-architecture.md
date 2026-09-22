@@ -58,6 +58,7 @@ would shadow Python's standard-library `platform` module.
 | Existing responsibility | Phase 2 destination | Compatibility strategy |
 | --- | --- | --- |
 | `api.client` helpers | `core.network.BioGuardApiClient` | Preserve function signatures as wrappers. |
+| Activation requests | `BioGuardApiClient` | Preserve activation endpoint paths, payloads, timeout, and backend error detail. |
 | Webcam POST to `/api/face/agent/check/` | `BioGuardFaceProvider` | Keep payload and backend statuses unchanged. |
 | Phone QR polling | `RemoteApprovalProvider` | Keep QR URLs, intervals, timeouts, and statuses unchanged. |
 | `BioGuardAPI` auth decisions | `AuthenticationManager` | Keep pywebview methods and JS callbacks unchanged. |

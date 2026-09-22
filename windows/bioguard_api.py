@@ -9,26 +9,46 @@ TUZATISHLAR:
 """
 
 import json
+import logging
 import threading
 import time
 
-from core.config import USERNAME, DEVICE_UUID, DEV_MODE, DEMO_MODE, API_BASE
-from core.cert import is_activated
-from core.keyboard import stop_keyboard_block
-from core.monitors import stop_fullscreen_monitor
-from core.taskbar import show_taskbar
-from core.autolock import start_autolock, stop_autolock
-from core.display_mode import switch_extend
-from core.offline import verify_offline, has_offline_creds
-from windows.overlay import destroy_overlays
-from api.client import api_post, api_get, is_online
 from api.camera import check_camera
+from api.client import get_default_client
+from core.auth.errors import AuthenticationError
+from core.auth.manager import AuthenticationManager
+from core.auth.models import AuthContext, AuthenticationPolicy
+from core.cert import is_activated
+from core.config import DEMO_MODE, DEV_MODE, DEVICE_UUID, USERNAME
+from core.autolock import start_autolock, stop_autolock
+from core.network.errors import BackendApiError
+from core.offline import verify_offline, has_offline_creds
+from platform_adapters.base import PlatformAdapter
+from platform_adapters.windows import WindowsPlatformAdapter
+from providers.face import BioGuardFaceProvider
+from providers.remote_approval import RemoteApprovalProvider
+
+
+LOGGER = logging.getLogger(__name__)
 
 
 class BioGuardAPI:
 
-    def __init__(self, window_ref):
+    def __init__(
+        self,
+        window_ref,
+        *,
+        api_client=None,
+        authentication_manager: AuthenticationManager | None = None,
+        platform_adapter: PlatformAdapter | None = None,
+    ):
         self._window        = window_ref
+        self._api_client = api_client or get_default_client()
+        self._authentication = authentication_manager or AuthenticationManager([
+            BioGuardFaceProvider(self._api_client),
+            RemoteApprovalProvider(self._api_client),
+        ])
+        self._platform = platform_adapter or WindowsPlatformAdapter()
         self._session_id    = None
         self._face_polling  = False   # FIX: alohida flag (yuz uchun)
         self._finger_polling = False  # FIX: alohida flag (barmoq izi uchun)
@@ -48,7 +68,7 @@ class BioGuardAPI:
             "dev_mode":             DEV_MODE,
             "demo_mode":            DEMO_MODE,
             "activated":            is_activated(),
-            "online":               is_online(),
+            "online":               self._api_client.is_online(),
             "has_offline":          has_offline_creds(),
             "has_personal_offline": has_personal_offline(),
         })
@@ -62,15 +82,12 @@ class BioGuardAPI:
         """
         def _run():
             # Oldin internet bor-yo'qligini tekshir
-            if not is_online():
+            if not self._api_client.is_online():
                 # Oflayn rejim â€” UI oflayn forma ko'rsatadi
                 self._js("App.onOfflineMode()")
                 return
             try:
-                data = api_post("/api/agent/session/start/", {
-                    "username": USERNAME,
-                    "pc_id":    DEVICE_UUID,
-                })
+                data = self._api_client.start_session(USERNAME, DEVICE_UUID)
                 self._session_id = data.get("session_id", "")
                 self._unlock_scheduled = False
                 if "timeout" in data:
@@ -88,15 +105,26 @@ class BioGuardAPI:
         def _run():
             try:
                 self._js("App.setStatus('verifying', 'Analyzing face...')")
-                data = api_post("/api/face/agent/check/", {
-                    "session_id": self._session_id,
-                    "username":   USERNAME,
-                    "pc_id":      DEVICE_UUID,
-                    "image":      image_b64,
+                result = self._authentication.authenticate(
+                    AuthContext(
+                        user_id=USERNAME,
+                        device_id=DEVICE_UUID,
+                        session_id=self._session_id,
+                        metadata={"image": image_b64},
+                    ),
+                    self._provider_policy("bioguard_face"),
+                    requested_provider_id="bioguard_face",
+                )
+                self._handle_auth_result({
+                    "status": result.status,
+                    **result.metadata,
                 })
-                self._handle_auth_result(data)
-            except Exception as e:
-                self._js(f"App.onFaceRetry('{self._esc(str(e))}')")
+            except (AuthenticationError, BackendApiError) as error:
+                LOGGER.warning("Face authentication failed: %s", type(error).__name__)
+                self._js(f"App.onFaceRetry('{self._esc(str(error))}')")
+            except Exception as error:
+                LOGGER.exception("Unexpected face authentication failure")
+                self._js(f"App.onFaceRetry('{self._esc(str(error))}')")
         threading.Thread(target=_run, daemon=True).start()
 
     # â”€â”€ Yuz â€” telefon QR (doc 03) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -104,45 +132,25 @@ class BioGuardAPI:
         if not self._session_id:
             self._js("App.onError('No session')")
             return
-        qr_url = f"{API_BASE}/agent/mobile/face/{self._session_id}/"
+        qr_url = self._remote_approval_url("face")
+        if qr_url is None:
+            return
         self._js(f"App.renderFaceQR('{qr_url}')")
         # FIX: _face_polling â€” barmoq izi polling ni to'xtatmaydi
         self._face_polling = True
         threading.Thread(target=self._face_qr_poll_loop, daemon=True).start()
 
     def _face_qr_poll_loop(self):
-        elapsed, limit = 0, 120
-        while self._face_polling and elapsed < limit:
-            try:
-                raw    = api_get(f"/api/agent/face/phone/status/{self._session_id}/")
-                status = raw if isinstance(raw, str) else raw.get("status", "")
-                if status in ("completed", "verified"):
-                    self._face_polling = False
-                    self._complete_verification()
-                    return
-                elif status == "expired":
-                    self._face_polling = False
-                    self._js("App.onQRExpired()")
-                    return
-                elif status in ("blocked_user", "blocked_device"):
-                    self._face_polling = False
-                    self._handle_blocked(status)
-                    return
-            except Exception:
-                pass
-            time.sleep(2)
-            elapsed += 2
-            self._js(f"App.updateFaceTimer({limit - elapsed})")
-        if self._face_polling:
-            self._face_polling = False
-            self._js("App.onQRExpired()")
+        self._remote_poll_loop("face", "_face_polling", "App.updateFaceTimer")
 
     # â”€â”€ Barmoq izi â€” telefon QR (doc 03) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     def start_finger_poll(self):
         if not self._session_id:
             self._js("App.onError('No session')")
             return
-        qr_url = f"{API_BASE}/agent/mobile/fingerprint/{self._session_id}/"
+        qr_url = self._remote_approval_url("fingerprint")
+        if qr_url is None:
+            return
         self._js(f"App.renderQR('{qr_url}')")
         # FIX: _finger_polling â€” yuz polling ni to'xtatmaydi
         self._finger_polling = True
@@ -156,31 +164,72 @@ class BioGuardAPI:
         self._finger_polling = False
 
     def _poll_loop(self):
+        self._remote_poll_loop("fingerprint", "_finger_polling", "App.updateTimer")
+
+    def _remote_poll_loop(self, approval_type: str, polling_flag: str, timer_callback: str):
         elapsed, limit = 0, 120
-        while self._finger_polling and elapsed < limit:
+        while getattr(self, polling_flag) and elapsed < limit:
             try:
-                raw    = api_get(f"/api/agent/fingerprint/phone/status/{self._session_id}/")
-                status = raw if isinstance(raw, str) else raw.get("status", "")
-                if status in ("completed", "verified"):
-                    self._finger_polling = False
+                result = self._authentication.authenticate(
+                    self._remote_context(approval_type),
+                    self._provider_policy("remote_approval"),
+                    requested_provider_id="remote_approval",
+                )
+                if result.success:
+                    setattr(self, polling_flag, False)
                     self._complete_verification()
                     return
-                elif status == "expired":
-                    self._finger_polling = False
+                if result.status == "expired":
+                    setattr(self, polling_flag, False)
                     self._js("App.onQRExpired()")
                     return
-                elif status in ("blocked_user", "blocked_device"):
-                    self._finger_polling = False
-                    self._handle_blocked(status)
+                if result.status in ("blocked_user", "blocked_device"):
+                    setattr(self, polling_flag, False)
+                    self._handle_blocked(result.status)
                     return
+            except (AuthenticationError, BackendApiError) as error:
+                LOGGER.warning("Remote approval polling failed: %s", type(error).__name__)
             except Exception:
-                pass
+                LOGGER.exception("Unexpected remote approval polling failure")
             time.sleep(2)
             elapsed += 2
-            self._js(f"App.updateTimer({limit - elapsed})")
-        if self._finger_polling:
-            self._finger_polling = False
+            self._js(f"{timer_callback}({limit - elapsed})")
+        if getattr(self, polling_flag):
+            setattr(self, polling_flag, False)
             self._js("App.onQRExpired()")
+
+    def _remote_context(self, approval_type: str) -> AuthContext:
+        return AuthContext(
+            user_id=USERNAME,
+            device_id=DEVICE_UUID,
+            session_id=self._session_id,
+            metadata={"approval_type": approval_type},
+        )
+
+    def _remote_approval_url(self, approval_type: str) -> str | None:
+        context = self._remote_context(approval_type)
+        try:
+            provider = self._authentication.select_provider(
+                self._provider_policy("remote_approval"),
+                requested_provider_id="remote_approval",
+            )
+            approval_url = getattr(provider, "approval_url", None)
+            if not callable(approval_url):
+                raise AuthenticationError("Selected provider cannot render remote approval")
+            return approval_url(context)
+        except (AuthenticationError, BackendApiError) as error:
+            LOGGER.warning("Remote approval cannot start: %s", type(error).__name__)
+            self._js(f"App.onError('{self._esc(str(error))}')")
+            return None
+
+    @staticmethod
+    def _provider_policy(provider_id: str) -> AuthenticationPolicy:
+        """Legacy flows remain explicit single-provider choices in Phase 2."""
+        return AuthenticationPolicy(
+            allowed_provider_ids=frozenset({provider_id}),
+            authentication_priority=(provider_id,),
+            allow_fallback=False,
+        )
 
     # â”€â”€ Aktivatsiya (doc 02) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     def activate_org(self, activation_code: str):
@@ -236,7 +285,7 @@ class BioGuardAPI:
             was_online = True
             while True:
                 time.sleep(5)
-                online = is_online()
+                online = self._api_client.is_online()
                 if was_online and not online:
                     self._js("App.onInternetLost()")
                 elif not was_online and online:
@@ -247,7 +296,7 @@ class BioGuardAPI:
     # â”€â”€ Offline login (doc 06) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     def offline_login(self, username: str, password: str):
         def _run():
-            if is_online():
+            if self._api_client.is_online():
                 self._js("App.onOfflineRetry('Internet mavjud â€” oddiy biometrik ishlating')")
                 return
             if verify_offline(username, password):
@@ -262,8 +311,7 @@ class BioGuardAPI:
             self._js(f"App.onAutolockWarning({seconds_left})")
 
         def _on_lock():
-            from windows.session_monitor import relock_system
-            threading.Thread(target=relock_system, daemon=True).start()
+            threading.Thread(target=self._platform.lock_session, daemon=True).start()
 
         start_autolock(self._timeout, _on_warn, _on_lock)
 
@@ -277,7 +325,6 @@ class BioGuardAPI:
         from core.device_poll import start_device_poll
 
         def _on_relock(status: str):
-            from windows.session_monitor import relock_system
             from core.device_poll import stop_device_poll
             stop_device_poll()
 
@@ -291,19 +338,15 @@ class BioGuardAPI:
                 self._js("App.onBlocked('Qurilma yoki hisob o\\'chirildi')")
 
             time.sleep(2)
-            threading.Thread(target=relock_system, daemon=True).start()
+            threading.Thread(target=self._platform.lock_session, daemon=True).start()
 
         start_device_poll(_on_relock, interval=30)
 
     # â”€â”€ Qulfni ochish â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     def hide_lock(self):
         self._unlock_scheduled = False
-        stop_keyboard_block()
-        stop_fullscreen_monitor()
-        show_taskbar()
-        destroy_overlays()
+        self._platform.unlock_session()
         self._window.hide()
-        switch_extend()
         from core.disable_manager import set_lock_state
         set_lock_state("unlocked")
         self.start_autolock_monitor()
@@ -418,11 +461,7 @@ class BioGuardAPI:
     def dev_exit(self):
         if DEV_MODE:
             stop_autolock()
-            stop_keyboard_block()
-            stop_fullscreen_monitor()
-            show_taskbar()
-            destroy_overlays()
-            switch_extend()
+            self._platform.unlock_session()
             self._window.destroy()
 
     # â”€â”€ Internal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -470,12 +509,5 @@ class BioGuardAPI:
     @staticmethod
     def _esc(s: str) -> str:
         return s.replace("'", "\\'").replace("\n", " ")
-
-
-
-
-
-
-
 
 

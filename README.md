@@ -27,15 +27,46 @@ pip install -r requirements.txt
 python main.py
 ```
 
-## Config (top of main.py)
+## Configuration
 
-| Variable    | Default               | Description                        |
-|-------------|-----------------------|------------------------------------|
-| `API_BASE`  | `http://localhost:8000` | Backend server URL               |
-| `DEV_MODE`  | `True`                | Show dev controls (simulate/exit)  |
-| `DEMO_MODE` | `True`                | Use mock API (no server needed)    |
+The agent reads explicit environment variables. Production-safe defaults keep
+developer and demo controls disabled; TLS verification is not disabled.
 
-Set `DEMO_MODE = False` when real backend is ready.
+| Variable | Default | Description |
+| --- | --- | --- |
+| `ADBIOGUARD_ENV` | `production` | `production`, `development`, or `testing` |
+| `ADBIOGUARD_API_BASE` | Current deployed HTTPS backend URL | External BioGuard Backend base URL |
+| `ADBIOGUARD_DEV_MODE` | `false` | Enables the visible developer controls only when explicitly set |
+| `ADBIOGUARD_DEMO_MODE` | `false` | Enables existing demo UI indication only when explicitly set |
+
+Example for a local development backend:
+
+```powershell
+$env:ADBIOGUARD_ENV = 'development'
+$env:ADBIOGUARD_API_BASE = 'http://localhost:8000'
+$env:ADBIOGUARD_DEV_MODE = 'true'
+python main.py
+```
+
+Production deployments should explicitly set:
+
+```powershell
+$env:ADBIOGUARD_ENV = 'production'
+$env:ADBIOGUARD_API_BASE = 'https://sibilantly-penanceless-young.ngrok-free.dev'
+python main.py
+```
+
+## Tests
+
+The Phase 2 core/provider tests are OS-independent and do not require Windows
+Hello, a camera, pywin32, or a live backend:
+
+```bash
+python3 -m unittest discover -v
+```
+
+The full application remains a Windows runtime at this stage because its UI
+entrypoint uses pywebview Edge Chromium and the existing Windows lock UI.
 
 ## Flow
 

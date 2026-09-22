@@ -9,10 +9,11 @@ Org oqimi:
 """
 
 import json
-import urllib.request
 
-from core.config import API_BASE, DEVICE_UUID, WINDOWS_LICENSE
+from api.client import get_default_client
+from core.config import DEVICE_UUID, WINDOWS_LICENSE
 from core.cert import generate_keypair, save_cert, is_activated
+from core.network.errors import BackendApiError, BackendResponseError
 
 
 class ActivationError(Exception):
@@ -39,26 +40,12 @@ def activate_org(activation_code: str) -> dict:
         "public_key":       public_pem,
     }
 
-    body = json.dumps(payload).encode()
-    req  = urllib.request.Request(
-        f"{API_BASE}/api/agent/activate/",
-        data=body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            data = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        body = e.read().decode(errors="ignore")
-        try:
-            err = json.loads(body)
-            raise ActivationError(err.get("detail", "Activation failed"))
-        except (json.JSONDecodeError, KeyError):
-            raise ActivationError(f"HTTP {e.code}: {body[:200]}")
-    except Exception as e:
-        raise ActivationError(str(e))
+        data = get_default_client().post("/api/agent/activate/", payload, timeout=15)
+    except BackendResponseError as error:
+        raise ActivationError(_activation_error_message(error)) from error
+    except BackendApiError as error:
+        raise ActivationError(str(error)) from error
 
     cert_data = data.get("certificate")
     if not cert_data:
@@ -95,26 +82,16 @@ def activate_personal(email: str, password: str) -> dict:
         "public_key":      public_pem,
     }
 
-    body = json.dumps(payload).encode()
-    req  = urllib.request.Request(
-        f"{API_BASE}/api/agent/activate/personal/",
-        data=body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            data = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        body = e.read().decode(errors="ignore")
-        try:
-            err = json.loads(body)
-            raise ActivationError(err.get("detail", "Activation failed"))
-        except Exception:
-            raise ActivationError(f"HTTP {e.code}")
-    except Exception as e:
-        raise ActivationError(str(e))
+        data = get_default_client().post(
+            "/api/agent/activate/personal/",
+            payload,
+            timeout=15,
+        )
+    except BackendResponseError as error:
+        raise ActivationError(_activation_error_message(error)) from error
+    except BackendApiError as error:
+        raise ActivationError(str(error)) from error
 
     cert_data = data.get("certificate")
     if not cert_data:
@@ -122,3 +99,17 @@ def activate_personal(email: str, password: str) -> dict:
 
     save_cert(cert_data, private_pem)
     return data
+
+
+def _activation_error_message(error: BackendResponseError) -> str:
+    """Preserve legacy backend detail text without logging activation secrets."""
+    body = error.response_body
+    if body:
+        try:
+            detail = json.loads(body).get("detail")
+            if isinstance(detail, str) and detail:
+                return detail
+        except json.JSONDecodeError:
+            pass
+        return f"HTTP {error.status_code}: {body[:200]}"
+    return f"HTTP {error.status_code}" if error.status_code else str(error)

@@ -1,5 +1,5 @@
 pywebview>=4.4.1
-pywin32
+pywin32; platform_system == "Windows"
 keyboard
 opencv-python>=4.8.0
 Pillow>=10.0.0

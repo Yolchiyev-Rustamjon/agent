@@ -11,7 +11,6 @@ import hashlib
 import hmac
 import base64
 import secrets          # FIX: bir marta import
-import urllib.request
 
 from core.config import API_BASE, DEVICE_UUID
 

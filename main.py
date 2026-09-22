@@ -27,8 +27,8 @@ from api.camera import write_chromium_camera_pref
 
 from windows.bioguard_api import BioGuardAPI
 from windows.overlay import create_overlays, destroy_overlays
-from windows.session_monitor import start_session_monitor
 import windows.session_monitor as _sm
+from platform_adapters.windows import WindowsPlatformAdapter
 
 from core.lan_server import start_lan_server
 from core.disable_manager import set_lock_state
@@ -89,7 +89,8 @@ def main():
     window.events.closed += _on_closed
     window.events.shown  += _on_shown
 
-    api = BioGuardAPI(window)
+    platform_adapter = WindowsPlatformAdapter()
+    api = BioGuardAPI(window, platform_adapter=platform_adapter)
     _sm.MAIN_API = api
 
     window.expose(api.get_config)
@@ -130,7 +131,7 @@ def main():
     os.makedirs(data_dir, exist_ok=True)
     write_chromium_camera_pref(data_dir)
 
-    start_session_monitor()
+    platform_adapter.start_service()
 
     # storage_path olib tashlandi â€” file:// URL bilan conflict qiladi
     webview.start(
