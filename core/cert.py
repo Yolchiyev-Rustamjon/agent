@@ -20,12 +20,22 @@ import json
 import hmac
 import hashlib
 import time
+import sys
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.backends import default_backend
 
 
-CERT_DIR  = os.path.join(os.environ.get("APPDATA", ""), "ADBioGuard")
+def _cert_dir() -> str:
+    app_data = os.environ.get("APPDATA")
+    if app_data:
+        return os.path.join(app_data, "ADBioGuard")
+    if sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Application Support/ADBioGuard")
+    return os.path.expanduser("~/.local/share/ADBioGuard")
+
+
+CERT_DIR  = _cert_dir()
 CERT_FILE = os.path.join(CERT_DIR, "cert.json")
 KEY_FILE  = os.path.join(CERT_DIR, "private.pem")
 KEY_FILE_ENC = os.path.join(CERT_DIR, "private.pem.dpapi")

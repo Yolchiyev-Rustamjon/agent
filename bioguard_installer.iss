@@ -114,7 +114,7 @@ var
   StatusCode: Integer;
 begin
   Result := False;
-  Url := 'https://sibilantly-penanceless-young.ngrok-free.dev/api/agent/check-pc/';
+  Url := 'https://denny-halolike-tenisha.ngrok-free.dev/api/agent/check-pc/';
   JsonBody := '{"device_uuid":"' + UUID + '","windows_license":"' + License + '"}';
 
   StatusCode := HttpPost(Url, JsonBody, Response);
@@ -165,7 +165,7 @@ var
   StatusCode: Integer;
 begin
   Result := False;
-  Url := 'https://sibilantly-penanceless-young.ngrok-free.dev/api/agent/validate-code/';
+  Url := 'https://denny-halolike-tenisha.ngrok-free.dev/api/agent/validate-code/';
   JsonBody := '{"device_uuid":"' + UUID +
               '","windows_license":"' + License +
               '","activation_code":"' + Code + '"}';

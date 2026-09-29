@@ -8,6 +8,8 @@ TUZATISHLAR:
   4. relock_system + start_session oflayn holatda UI qotib qolmaydi
 """
 
+import base64
+import io
 import json
 import logging
 import threading
@@ -139,6 +141,21 @@ class BioGuardAPI:
         # FIX: _face_polling â€” barmoq izi polling ni to'xtatmaydi
         self._face_polling = True
         threading.Thread(target=self._face_qr_poll_loop, daemon=True).start()
+
+    def generate_qr_data_url(self, value: str) -> str:
+        """Generate a local QR image when the bundled JS renderer is unavailable.
+
+        The desktop UI is loaded from ``file://`` and must not depend on a CDN.
+        This method only encodes the already-issued backend URL; it does not
+        create or alter authentication state.
+        """
+        import qrcode
+
+        image = qrcode.make(value)
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+        return f"data:image/png;base64,{encoded}"
 
     def _face_qr_poll_loop(self):
         self._remote_poll_loop("face", "_face_polling", "App.updateFaceTimer")
@@ -509,5 +526,4 @@ class BioGuardAPI:
     @staticmethod
     def _esc(s: str) -> str:
         return s.replace("'", "\\'").replace("\n", " ")
-
 

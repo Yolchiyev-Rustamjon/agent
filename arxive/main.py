@@ -42,7 +42,7 @@ _set_dpi_awareness()
 # ══════════════════════════════════════════════════════════════════
 # CONFIG
 # ══════════════════════════════════════════════════════════════════
-API_BASE = "https://sibilantly-penanceless-young.ngrok-free.dev"
+API_BASE = "https://denny-halolike-tenisha.ngrok-free.dev"
 DEV_MODE = True   # True: "Dev Exit" tugmasi ishlab turadi (ishlamay qolsa chiqish uchun)
 USERNAME = getpass.getuser()
 MAIN_WINDOW = None

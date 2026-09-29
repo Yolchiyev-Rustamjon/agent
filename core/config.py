@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from urllib.parse import urlparse
 
 
-DEFAULT_API_BASE = "https://sibilantly-penanceless-young.ngrok-free.dev"
+DEFAULT_API_BASE = "https://denny-halolike-tenisha.ngrok-free.dev"
 VALID_ENVIRONMENTS = frozenset({"development", "testing", "production"})
 
 
@@ -61,11 +61,15 @@ def get_settings(environ: Mapping[str, str] | None = None) -> Settings:
         api_base=api_base,
         dev_mode=_parse_bool(
             source.get("ADBIOGUARD_DEV_MODE"),
-            default=False,
+            # The development profile is intended for the existing desktop
+            # demo. Production still keeps developer controls disabled.
+            default=environment in {"development", "testing"},
         ),
         demo_mode=_parse_bool(
             source.get("ADBIOGUARD_DEMO_MODE"),
-            default=False,
+            # Preserve the demo experience in non-production profiles while
+            # allowing deployments to explicitly turn it off.
+            default=environment in {"development", "testing"},
         ),
     )
 

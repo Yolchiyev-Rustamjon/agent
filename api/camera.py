@@ -4,10 +4,17 @@ api/camera.py — Kamera mavjudligini tekshirish va Chromium ruxsatlarini yozish
 
 import json
 import os
+import sys
 
 
 def check_camera() -> bool:
     """Kamera (index 0) ochilishini tekshiradi."""
+    if sys.platform == "darwin":
+        # AVFoundation permission prompts must be initiated from the macOS UI
+        # thread. The embedded WebKit page owns that flow via getUserMedia;
+        # probing with OpenCV here would request permission from a worker and
+        # fail with "can not spin main run loop".
+        return True
     try:
         import cv2
         cap = cv2.VideoCapture(0)

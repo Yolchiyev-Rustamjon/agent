@@ -97,6 +97,7 @@ def main():
     window.expose(api.start_session)
     window.expose(api.capture_face)
     window.expose(api.start_face_qr_poll)
+    window.expose(api.generate_qr_data_url)
     window.expose(api.stop_face_poll)
     window.expose(api.start_finger_poll)
     window.expose(api.stop_finger_poll)

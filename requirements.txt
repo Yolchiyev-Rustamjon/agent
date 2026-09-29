@@ -3,4 +3,5 @@ pywin32; platform_system == "Windows"
 keyboard
 opencv-python>=4.8.0
 Pillow>=10.0.0
+qrcode>=7.4.2
 cryptography>=41.0.0

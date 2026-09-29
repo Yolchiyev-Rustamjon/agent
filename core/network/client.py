@@ -16,6 +16,7 @@ from .errors import (
     BackendResponseError,
     BackendUnavailableError,
 )
+from core.device.models import DeviceEnrollmentRequest, DeviceEnrollmentResponse
 
 
 HeaderProvider = Callable[[], Mapping[str, str]]
@@ -146,6 +147,29 @@ class BioGuardApiClient:
 
     def send_events(self, events: list[Mapping[str, Any]]) -> dict[str, Any]:
         return self.post("/api/agent/audit-events/batch", {"events": events})
+
+    def enroll_device(
+        self,
+        request: DeviceEnrollmentRequest,
+    ) -> DeviceEnrollmentResponse:
+        """Call the separate platform-neutral Agent enrollment contract.
+
+        The legacy device signature is deliberately not attached here. The
+        enrollment token and future proof-of-possession fields belong to this
+        new endpoint; the deployed legacy activation protocol remains intact.
+        """
+        payload = self.post(
+            "/api/agent/devices/enroll/",
+            request.to_payload(),
+            timeout=15,
+            include_signed_headers=False,
+        )
+        if not isinstance(payload, Mapping):
+            raise BackendResponseError("Enrollment response must be a JSON object")
+        try:
+            return DeviceEnrollmentResponse.from_payload(payload)
+        except ValueError as error:
+            raise BackendResponseError(str(error)) from error
 
     def _request(
         self,

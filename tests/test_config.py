@@ -28,15 +28,36 @@ class ConfigurationDefaultsTests(unittest.TestCase):
 
         settings = config.get_settings({
             "ADBIOGUARD_ENV": "development",
-            "ADBIOGUARD_API_BASE": "https://sibilantly-penanceless-young.ngrok-free.dev",
+            "ADBIOGUARD_API_BASE": "https://denny-halolike-tenisha.ngrok-free.dev",
             "ADBIOGUARD_DEV_MODE": "true",
             "ADBIOGUARD_DEMO_MODE": "true",
         })
 
         self.assertEqual(settings.environment, "development")
-        self.assertEqual(settings.api_base, "https://sibilantly-penanceless-young.ngrok-free.dev")
+        self.assertEqual(settings.api_base, "https://denny-halolike-tenisha.ngrok-free.dev")
         self.assertTrue(settings.dev_mode)
         self.assertTrue(settings.demo_mode)
+
+    def test_development_profile_enables_demo_by_default(self):
+        config = load_config({"ADBIOGUARD_ENV": "development"})
+
+        settings = config.get_settings({
+            "ADBIOGUARD_ENV": "development",
+            "ADBIOGUARD_API_BASE": "https://denny-halolike-tenisha.ngrok-free.dev",
+        })
+
+        self.assertTrue(settings.demo_mode)
+        self.assertTrue(settings.dev_mode)
+
+    def test_production_profile_keeps_demo_disabled_by_default(self):
+        config = load_config({"ADBIOGUARD_ENV": "production"})
+
+        settings = config.get_settings({
+            "ADBIOGUARD_ENV": "production",
+            "ADBIOGUARD_API_BASE": "https://denny-halolike-tenisha.ngrok-free.dev",
+        })
+
+        self.assertFalse(settings.demo_mode)
 
 
 if __name__ == "__main__":

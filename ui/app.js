@@ -510,15 +510,7 @@ const App = (() => {
     if (codeEl) {
       codeEl.style.display = 'block';
       codeEl.innerHTML = '';
-      try {
-        new QRCode(codeEl, {
-          text: url, width: 180, height: 180,
-          colorDark: '#0a0f1e', colorLight: '#ffffff',
-          correctLevel: QRCode.CorrectLevel.M,
-        });
-      } catch(e) {
-        codeEl.innerHTML = `<div style="font-size:9px;padding:8px;word-break:break-all">${url}</div>`;
-      }
+      renderQRImage(codeEl, url);
     }
     const status = document.getElementById('face-qr-status');
     const blink  = document.getElementById('face-qr-blink');
@@ -568,21 +560,50 @@ const App = (() => {
     if (codeEl) {
       codeEl.style.display = 'block';
       codeEl.innerHTML = '';
-      try {
-        new QRCode(codeEl, {
-          text: url, width: 180, height: 180,
-          colorDark: '#0a0f1e', colorLight: '#ffffff',
-          correctLevel: QRCode.CorrectLevel.M,
-        });
-      } catch(e) {
-        codeEl.innerHTML = `<div style="font-size:9px;padding:8px;word-break:break-all">${url}</div>`;
-      }
+      renderQRImage(codeEl, url);
     }
     const status = document.getElementById('qr-status-text');
     const blink  = document.getElementById('qr-blink');
     if (status) status.textContent = 'Scan with your phone to authenticate';
     if (blink)  blink.style.background = 'var(--accent)';
     setTimerBar(120);
+  }
+
+  // qrcode.min.js was historically expected beside index.html, but the
+  // desktop bundle may be opened from file:// without that optional asset.
+  // Prefer the local library when present and fall back to the Python API,
+  // which keeps QR generation offline and does not change the backend URL.
+  function renderQRImage(codeEl, url) {
+    if (typeof QRCode !== 'undefined') {
+      try {
+        new QRCode(codeEl, {
+          text: url, width: 180, height: 180,
+          colorDark: '#0a0f1e', colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M,
+        });
+        return;
+      } catch (e) {
+        console.warn('Bundled QR renderer failed; using native renderer', e);
+      }
+    }
+
+    if (window.pywebview && pywebview.api && pywebview.api.generate_qr_data_url) {
+      pywebview.api.generate_qr_data_url(url).then((dataUrl) => {
+        const image = document.createElement('img');
+        image.src = dataUrl;
+        image.width = 180;
+        image.height = 180;
+        image.alt = 'Authentication QR code';
+        codeEl.appendChild(image);
+      }).catch((error) => {
+        console.error('QR generation failed', error);
+        codeEl.innerHTML = `<div style="font-size:9px;padding:8px;word-break:break-all">${url}</div>`;
+      });
+      return;
+    }
+
+    // Browser-only preview fallback; the desktop path above generates a real QR.
+    codeEl.innerHTML = `<div style="font-size:9px;padding:8px;word-break:break-all">${url}</div>`;
   }
 
   function setTimerBar(seconds) {
@@ -1026,5 +1047,4 @@ const App = (() => {
   };
 
 })();
-
 
