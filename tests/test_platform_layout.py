@@ -32,17 +32,6 @@ class PlatformLayoutTests(unittest.TestCase):
                 with self.assertRaises(factory.UnsupportedPlatformError):
                     factory.get_platform_adapter(platform)
 
-    def test_legacy_service_alias_shares_module_state(self):
-        old = importlib.import_module("core.disable_manager")
-        new = importlib.import_module("services.disable_manager")
-        self.assertIs(old, new)
-        previous = new._lock_state
-        try:
-            old.set_lock_state("migration-test")
-            self.assertEqual(new._lock_state, "migration-test")
-        finally:
-            new.set_lock_state(previous)
-
     def test_assets_resolve_from_application_root(self):
         paths = importlib.import_module("app.paths")
         self.assertTrue((paths.application_root() / "ui" / "index.html").is_file())

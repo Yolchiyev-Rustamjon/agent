@@ -22,3 +22,11 @@ Until the user explicitly authorizes the production release, every OS agent
   and exact download link to the catalog; retain older published entries.
 - Never show a download as available before its package has actually been published.
 - Placeholder versions and unreleased builds must be clearly identified.
+
+## Keep the approved platform layout
+
+- OS integration belongs in `platform_adapters/<os>/`, shared UI orchestration
+  in `app/`, and shared services in `services/`.
+- Do not recreate root `windows/`, `arxive/`, or aliases for OS modules in `core/`.
+- Keep OS builders together in `builders/<os>/` and independent versions in
+  `releases/<os>/`.

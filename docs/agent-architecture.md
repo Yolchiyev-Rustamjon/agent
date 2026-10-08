@@ -81,7 +81,7 @@ assembles the controller with its selected platform adapter and configures the
 disable service. `app.paths.application_root()` resolves source and frozen
 bundle UI paths. Native Windows imports occur only when its runtime is loaded.
 
-Old module paths remain compatibility aliases during the transition. The new
+Obsolete root `windows/`, `arxive/` and moved `core` aliases have been removed. The new
 source locations are documented in the approved file-structure proposal.
 
 ## Deferred architecture

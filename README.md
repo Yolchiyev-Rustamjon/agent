@@ -30,7 +30,8 @@ agent/
 └── docs/
 ```
 
-Old `windows.*` and moved `core.*` imports remain compatibility aliases.
+Windows integration lives in `platform_adapters/windows/`; shared orchestration
+lives in `app/`, and shared services live in `services/`.
 The application still runs on Windows; Linux/macOS runtime support is not
 implemented. See [migration report](docs/platform-migration-report.md).
 
