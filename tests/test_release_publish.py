@@ -58,3 +58,21 @@ class ReleasePublishingTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class CatalogTests(unittest.TestCase):
+    package = ReleasePublishingTests.package
+    def test_catalog_updated_only_after_confirmed_publication_and_preserves_history(self):
+        from builders.publish_release import update_catalog
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);folder=self.package(root)
+            catalog=root/'releases/README.md'
+            catalog.write_text('| Windows | [1.0.0](windows/VERSION) | Pending | Not published |\n\n| OS | Version | Date | Folder | Hash |\n| --- | --- | --- | --- | --- |\n| Windows | 0.9.0 | earlier | old-folder | old-hash |\n')
+            plan,_=release_plan(folder)
+            url='https://github.com/owner/repo/releases/tag/'+plan['tag_name']
+            update_catalog(folder,'owner/repo',url)
+            result=catalog.read_text()
+            self.assertIn('old-folder',result)
+            self.assertIn('/releases/download/'+plan['tag_name']+'/setup.exe',result)
+            self.assertIn('windows/1.0.0/',result)
+            update_catalog(folder,'owner/repo',url)
+            self.assertEqual(catalog.read_text(),result)

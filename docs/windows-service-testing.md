@@ -123,3 +123,35 @@ recovery login providers or install drivers/authentication packages in this test
 Windows references: [service/UI separation](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services),
 [pipe ACL rights](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights),
 [client impersonation](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-impersonatenamedpipeclient).
+
+## Current coordinated security changes
+
+The VM CLI now creates a manual-start service first, resolves its actual service
+SID, protects the files/owner, installs recovery/service ACLs, then switches to
+automatic startup. Configuration failure removes the never-started service.
+This supersedes the earlier manual-start/reboot expectation above. Never describe
+that automatic startup as Windows logon enforcement.
+
+CI builds both PyInstaller bundles and compiles `bioguard_service_vm.iss` as a
+separate, explicitly confirmed VM installer. The demo installer still requests
+the org token in its original user-context activation process, and SIMULATE/EXIT
+remain. The VM package never registers a Credential Provider/filter. Its installer
+refuses an existing service: in-place upgrade is unimplemented rather than an
+unsafe overwrite. Snapshot the disposable VM, remove old VM service explicitly,
+then install; restore the snapshot for rollback. Cancellation before install must
+leave no service; cancellation/start/configuration failure must be inspected for
+partial state before declaring the VM clean.
+
+After installing in a VM as administrator, log in as an ordinary user and run:
+
+```
+powershell -File builders/windows/verify-service-vm.ps1 -DisposableVM
+```
+
+Record the OS build/account type and actual outputs. Repeat after reboot and
+admin-induced service crash. Run native SCM/IPC tests after each UI termination
+and user switch. Native WTS permissions under LocalService remain unverified.
+For upgrade, installation/cancel, removal and rollback preserve a snapshot and
+separate administrator console. The service remains only MFA_PENDING: native
+login/unlock/password/biometric/filter/offline/RDP/recovery requirements are
+outstanding; do not install a placeholder provider to pretend they are covered.

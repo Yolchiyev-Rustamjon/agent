@@ -72,6 +72,10 @@ def _configure_service():
             win32service.ChangeServiceConfig2(handle, win32service.SERVICE_CONFIG_FAILURE_ACTIONS_FLAG, True)
             win32service.SetServiceObjectSecurity(handle, win32security.DACL_SECURITY_INFORMATION,
                                                   _descriptor(service_sddl(_service_sid())))
+            # Only enable boot startup after recovery and access controls succeed.
+            win32service.ChangeServiceConfig(handle, win32service.SERVICE_NO_CHANGE,
+                win32service.SERVICE_AUTO_START, win32service.SERVICE_NO_CHANGE,
+                None, None, 0, None, None, None, None)
         finally:
             win32service.CloseServiceHandle(handle)
     finally:
@@ -100,16 +104,18 @@ def service_cli(service_class, argv=None):
         import win32com.shell.shellcon as shellcon
         program_files = shell.SHGetFolderPath(0, shellcon.CSIDL_PROGRAM_FILES, None, 0)
         paths = validate_install_tree(sys.executable, program_files)
-        sid = _service_sid()
-        _protect_files(paths, sid)
+        import win32service
         win32serviceutil.InstallService(
             'platform_adapters.windows.service_host.BioGuardService', SERVICE_NAME,
             service_class._svc_display_name_, userName='NT AUTHORITY\\LocalService',
-            exeName=sys.executable, description=service_class._svc_description_)
+            exeName=sys.executable, description=service_class._svc_description_,
+            startType=win32service.SERVICE_DEMAND_START)
         try:
+            sid = _service_sid()
+            _protect_files(paths, sid)
             _configure_service()
         except Exception:
-            # Manual start means incomplete installation never runs automatically.
+            # Security/configuration failure rolls back the never-started installation.
             win32serviceutil.RemoveService(SERVICE_NAME)
             raise
     elif args.command == 'start':

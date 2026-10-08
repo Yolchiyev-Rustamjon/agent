@@ -99,8 +99,41 @@ def publish(folder, repository, token):
     return released['html_url']
 
 
+def update_catalog(folder, repository, release_url):
+    """Call only after successful publication; preserve all old release rows."""
+    folder = Path(folder).resolve()
+    plan, files = release_plan(folder)
+    expected = 'https://github.com/' + repository + '/releases/tag/' + plan['tag_name']
+    if release_url != expected:
+        raise ValueError('Unexpected published release URL')
+    root = folder.parents[3]
+    manifest = json.loads((folder / 'manifest.json').read_text())
+    system, version = manifest['os'], manifest['version']
+    catalog = root / 'releases/README.md'
+    text = catalog.read_text(encoding='utf-8')
+    relative = folder.relative_to(root / 'releases').as_posix()
+    if relative + '/' in text:
+        return
+    download = 'https://github.com/' + repository + '/releases/download/' + plan['tag_name'] + '/' + files[0].name
+    current = (root / 'releases' / system / 'VERSION').read_text().strip()
+    if current == version:
+        text = re.sub(r'^\| ' + re.escape(system.title()) + r' \| \[' + re.escape(version) + r'\]\(' + re.escape(system) + r'/VERSION\) \|.*$',
+            '| ' + system.title() + ' | [' + version + '](' + system + '/VERSION) | Development / pre-release; no native login enforcement | [Download installer](' + download + ') |', text, flags=re.MULTILINE)
+    row = '| ' + system.title() + ' | ' + version + ' | ' + manifest['created_at'] + ' | [EXE and manifest](' + relative + '/) | [SHA-256](' + relative + '/SHA256SUMS.txt) |\n'
+    separator = '| --- | --- | --- | --- | --- |\n'
+    if separator not in text:
+        raise ValueError('Release catalog history table missing')
+    text = text.replace(separator, separator + row, 1)
+    catalog.write_text(text, encoding='utf-8')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--folder', required=True, type=Path)
+    parser.add_argument('--update-catalog', action='store_true')
     args = parser.parse_args()
-    print(publish(args.folder, os.environ['GITHUB_REPOSITORY'], os.environ['GH_TOKEN']))
+    repository=os.environ['GITHUB_REPOSITORY']
+    url=publish(args.folder,repository,os.environ['GH_TOKEN'])
+    if args.update_catalog:
+        update_catalog(args.folder,repository,url)
+    print(url)
