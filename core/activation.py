@@ -14,6 +14,7 @@ from api.client import get_default_client
 from core.config import DEVICE_UUID, WINDOWS_LICENSE
 from core.cert import generate_keypair, save_cert, is_activated
 from core.network.errors import BackendApiError, BackendResponseError
+from core.network.signatures import sign_headers
 
 
 class ActivationError(Exception):
@@ -32,6 +33,11 @@ def activate_org(activation_code: str, *, force: bool = False) -> dict:
         raise ActivationError("Activation Code kiritilishi shart")
 
     public_pem, private_pem = generate_keypair()
+    from storage.legacy_windows_cert import validate_protection
+    try:
+        validate_protection(private_pem)
+    except OSError as error:
+        raise ActivationError('Protected credential storage unavailable') from error
 
     payload = {
         "activation_code":  activation_code.strip(),
@@ -41,7 +47,8 @@ def activate_org(activation_code: str, *, force: bool = False) -> dict:
     }
 
     try:
-        data = get_default_client().post("/api/agent/activate/", payload, timeout=15)
+        data = get_default_client().post("/api/agent/activate/", payload, timeout=15,
+            request_signer=lambda method, target, body: sign_headers(private_pem.encode(), method, target, body, DEVICE_UUID, "bootstrap"))
     except BackendResponseError as error:
         raise ActivationError(_activation_error_message(error)) from error
     except BackendApiError as error:
@@ -57,9 +64,13 @@ def activate_org(activation_code: str, *, force: bool = False) -> dict:
         from core.offline import save_offline_creds
         save_offline_creds(offline_user, offline_hash)
 
-    save_cert(cert_data, private_pem)
+    try:
+        save_cert(cert_data, private_pem)
+    except OSError as error:
+        raise ActivationError('Enrollment returned but protected credential persistence failed; request administrator recovery') from error
 
     # activation_code xotiradan o'chiriladi
+    # Python strings cannot be guaranteed securely erased. Avoid persistent copies.
     activation_code = "0" * len(activation_code)  # noqa
     del activation_code
 
@@ -73,6 +84,11 @@ def activate_personal(email: str, password: str, *, force: bool = False) -> dict
         return {"status": "already_activated"}
 
     public_pem, private_pem = generate_keypair()
+    from storage.legacy_windows_cert import validate_protection
+    try:
+        validate_protection(private_pem)
+    except OSError as error:
+        raise ActivationError('Protected credential storage unavailable') from error
 
     payload = {
         "email":           email,
@@ -87,6 +103,7 @@ def activate_personal(email: str, password: str, *, force: bool = False) -> dict
             "/api/agent/activate/personal/",
             payload,
             timeout=15,
+            request_signer=lambda method, target, body: sign_headers(private_pem.encode(), method, target, body, DEVICE_UUID, "bootstrap"),
         )
     except BackendResponseError as error:
         raise ActivationError(_activation_error_message(error)) from error
@@ -97,7 +114,10 @@ def activate_personal(email: str, password: str, *, force: bool = False) -> dict
     if not cert_data:
         raise ActivationError("Server sertifikat qaytarmadi")
 
-    save_cert(cert_data, private_pem)
+    try:
+        save_cert(cert_data, private_pem)
+    except OSError as error:
+        raise ActivationError('Enrollment returned but protected credential persistence failed; request administrator recovery') from error
     return data
 
 

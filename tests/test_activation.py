@@ -37,7 +37,7 @@ class RecordingApiClient:
         self.payload = None
         self.timeout = None
 
-    def post(self, path, payload, *, timeout):
+    def post(self, path, payload, *, timeout, request_signer=None):
         self.path = path
         self.payload = payload
         self.timeout = timeout
@@ -45,6 +45,10 @@ class RecordingApiClient:
 
 
 class ActivationTests(unittest.TestCase):
+    def setUp(self):
+        context=patch('storage.legacy_windows_cert.validate_protection')
+        context.start();self.addCleanup(context.stop)
+
     def test_forced_org_activation_contacts_backend_with_existing_certificate(self):
         activation = load_activation_module()
         client = RecordingApiClient()
@@ -89,3 +93,13 @@ class ActivationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ActivationStorageFailureTests(unittest.TestCase):
+    def test_unavailable_protected_storage_never_consumes_backend_token(self):
+        activation = load_activation_module()
+        with patch.object(activation,'is_activated',return_value=False), \
+             patch('storage.legacy_windows_cert.validate_protection',side_effect=OSError('DPAPI unavailable')), \
+             patch.object(activation,'get_default_client') as client:
+            with self.assertRaises(activation.ActivationError):
+                activation.activate_org('synthetic-token')
+        client.assert_not_called()

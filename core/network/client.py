@@ -38,8 +38,10 @@ class BioGuardApiClient:
         *,
         signed_headers_provider: HeaderProvider | None = None,
         transport: Transport | None = None,
+        request_signer: Callable | None = None,
     ):
         self._api_base = api_base.rstrip("/")
+        self._request_signer = request_signer
         self._signed_headers_provider = signed_headers_provider
         self._transport = transport or _verified_urllib_transport
 
@@ -54,12 +56,14 @@ class BioGuardApiClient:
         *,
         timeout: float = 10,
         include_signed_headers: bool = True,
+        request_signer: Callable | None = None,
     ) -> Any:
         body = json.dumps(dict(payload)).encode()
         return self._request(
             "POST",
             path,
             body=body,
+            override_signer=request_signer,
             timeout=timeout,
             include_signed_headers=include_signed_headers,
         )
@@ -156,8 +160,17 @@ class BioGuardApiClient:
         body: bytes | None = None,
         timeout: float,
         include_signed_headers: bool,
+        override_signer: Callable | None = None,
     ) -> Any:
         headers = self._headers(method, include_signed_headers)
+        signer = override_signer or (self._request_signer if include_signed_headers else None)
+        if signer:
+            from urllib.parse import urlsplit
+            target = urlsplit(self._url_for(path))
+            try:
+                headers.update(signer(method, target.path + ('?' + target.query if target.query else ''), body or b''))
+            except Exception as error:
+                raise BackendAuthenticationError('Device request signing failed') from error
         request = urllib.request.Request(
             self._url_for(path),
             data=body,

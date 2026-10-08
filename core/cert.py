@@ -75,35 +75,11 @@ def get_org_slug() -> str:
     return cert.get("org_slug", "")
 
 
-def sign_request(pc_id: str) -> dict:
-    """
-    Har so'rovga qo'shiladigan imzo (doc 10-bo'lim):
-    Timestamp + pc_id → RSA PKCS1v15 + SHA256 bilan imzolanadi.
-    Server replay attack dan himoyalanadi.
-    """
-    try:
-        cert = _certificate_storage.load_cert()
-        if not cert:
-            return {}
-        key_bytes = _certificate_storage._load_private_key_bytes()
-        if not key_bytes:
-            return {}
-
-        timestamp = str(int(time.time()))
-        message = f"{pc_id}:{timestamp}".encode()
-
-        private_key = serialization.load_pem_private_key(
-            key_bytes, password=None, backend=default_backend()
-        )
-        signature = private_key.sign(message, padding.PKCS1v15(), hashes.SHA256())
-
-        import base64
-        return {
-            "pc_id":     pc_id,
-            "timestamp": timestamp,
-            "signature": base64.b64encode(signature).decode(),
-            "cert_id":   cert.get("cert_id", ""),
-        }
-    except Exception as e:
-        print(f"[cert] sign error: {e}")
-        return {}
+def sign_request(pc_id, method, target, body):
+    """Sign the complete v1 envelope, failing closed without protected credentials."""
+    from core.network.signatures import sign_headers
+    cert = _certificate_storage.load_cert()
+    key = _certificate_storage._load_private_key_bytes()
+    if not cert or not key or cert.get('pc_id') != pc_id:
+        raise ValueError('Protected device credentials required')
+    return sign_headers(key, method, target, body, pc_id, cert['cert_id'])

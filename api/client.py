@@ -15,28 +15,19 @@ from core.network.client import BioGuardApiClient
 LOGGER = logging.getLogger(__name__)
 
 
-def _signed_headers() -> dict:
-    """Return deployed certificate headers without changing their wire format."""
-    headers = {"Content-Type": "application/json"}
-    try:
-        from core.cert import sign_request, is_activated
-        if is_activated():
-            sig = sign_request(DEVICE_UUID)
-            if sig:
-                headers["X-PC-ID"]        = sig.get("pc_id", "")
-                headers["X-Timestamp"]    = sig.get("timestamp", "")
-                headers["X-Signature"]    = sig.get("signature", "")
-                headers["X-Cert-ID"]      = sig.get("cert_id", "")
-    except Exception as error:
-        # Compatibility requires legacy requests to remain possible. Do not
-        # discard this failure silently or log certificate/private-key data.
-        LOGGER.warning("Could not create legacy device signature: %s", type(error).__name__)
-    return headers
+def _sign_device_request(method, target, body):
+    from core.cert import load_cert, _load_private_key_bytes
+    from core.network.signatures import sign_headers
+    cert = load_cert()
+    key = _load_private_key_bytes()
+    if not cert or not key or cert.get('pc_id') != DEVICE_UUID:
+        raise ValueError('Protected device credentials are required')
+    return sign_headers(key, method, target, body, DEVICE_UUID, cert['cert_id'])
 
 
 def get_default_client() -> BioGuardApiClient:
     """Construct the compatibility client using the configured backend URL."""
-    return BioGuardApiClient(API_BASE, signed_headers_provider=_signed_headers)
+    return BioGuardApiClient(API_BASE, request_signer=_sign_device_request)
 
 
 def api_post(path: str, payload: dict) -> dict:

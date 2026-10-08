@@ -152,3 +152,11 @@ def delete_cert():
                 os.remove(path)
             except FileNotFoundError:
                 pass
+
+
+def validate_protection(private_pem):
+    """Check protection before sending a token-consuming enrollment request."""
+    data=private_pem.encode()
+    encrypted=_dpapi_encrypt(data)
+    if not encrypted or _dpapi_decrypt(encrypted) != data:
+        raise OSError('Protected credential storage unavailable')
