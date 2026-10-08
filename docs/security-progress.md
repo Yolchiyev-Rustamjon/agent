@@ -23,7 +23,7 @@ desktop. Do not advertise demo overlays as mandatory access control.
 
 Native Credential Provider/filter code and service-consumable, Windows-session-bound biometric grants are not yet
 implemented. There is no Windows VM in this cloud instance. Ordinary-user SCM
-rights, LocalService WTS access, auto-start/crash/reboot, DPAPI and installer
+rights, LocalService WTS access, auto-start/crash/reboot, cross-user DPAPI isolation and installer
 cancellation/update/removal must be checked in a disposable VM. Never register
 an untested provider or filter on a primary PC. Keep a VM snapshot and separate
 administrator/console recovery access. RDP/offline/domain/Microsoft account
@@ -56,3 +56,5 @@ Django listening at 127.0.0.1:8000. It creates/deletes uniquely named synthetic
 records; generated private key and token stay in memory. Never run against a real
 database. Production/ngrok connectivity, actual face/fingerprint hardware and
 native Windows acceptance remain unverified.
+
+Current CI, package hashes, review regressions and remaining native work: [handoff](cloud/security-handoff-2026-10-08.md). Native DPAPI roundtrip/corruption passed Windows CI; full VM acceptance and enforcement remain outstanding.
