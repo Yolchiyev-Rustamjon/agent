@@ -73,29 +73,7 @@ Filename: "taskkill"; Parameters: "/f /im {#MyAppExeName}"; Flags: runhidden
 
 [Code]
 
-// ── Yordamchi: registry dan qiymat olish ─────────────────────────
-function GetRegistryValue(const SubKey, ValueName: string): string;
-begin
-  if not RegQueryStringValue(HKEY_LOCAL_MACHINE, SubKey, ValueName, Result) then
-    Result := '';
-end;
-
-// ── Device UUID va Windows License ───────────────────────────────
-function GetDeviceUUID(): string;
-begin
-  Result := GetRegistryValue(
-    'SOFTWARE\Microsoft\Cryptography', 'MachineGuid');
-end;
-
-function GetWindowsLicense(): string;
-begin
-  Result := GetRegistryValue(
-    'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'ProductId');
-end;
-
-// ── Serverga HTTP POST so'rov ─────────────────────────────────────
-// WinHTTP orqali server bilan muloqot
-#include "installer_network.iss"
+// Installation copies files only. Enrollment and MFA belong to the running agent.
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin

@@ -4,7 +4,7 @@
 
 | Operatsion tizim | Joriy versiya | Holati | Yuklab olish |
 | --- | --- | --- | --- |
-| Windows | [1.0.0](windows/VERSION) | Development / pre-release | [EXE yuklab olish](https://github.com/Yolchiyev-Rustamjon/agent/releases/download/windows-v1.0.0-20261008-181915-837413/BioGuard_Setup_v1.0.0.exe) |
+| Windows | [1.0.1](windows/VERSION) | Installer tuzatishi; yangi build tayyorlanmoqda | [Oldingi 1.0.0 paket](https://github.com/Yolchiyev-Rustamjon/agent/releases/download/windows-v1.0.0-20261008-182822-717735/BioGuard_Setup_v1.0.0.exe) |
 | Linux | [0.0.0](linux/VERSION) | Agent hali tayyor emas | Hali mavjud emas |
 | macOS | [0.0.0](macos/VERSION) | Agent hali tayyor emas | Hali mavjud emas |
 

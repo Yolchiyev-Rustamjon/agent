@@ -29,6 +29,10 @@ Until the user explicitly authorizes the production release, every OS agent
 
 ## Keep the approved platform layout
 
+- The installer copies agent files and supports native Cancel/X. Do not block
+  installation with backend enrollment, activation, or biometric-session requests.
+  The running agent handles registration/authentication separately.
+
 - OS integration belongs in `platform_adapters/<os>/`, shared UI orchestration
   in `app/`, and shared services in `services/`.
 - Do not recreate root `windows/`, `arxive/`, or aliases for OS modules in `core/`.
