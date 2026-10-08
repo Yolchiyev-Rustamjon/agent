@@ -1,0 +1,24 @@
+# Project rules
+
+## Pre-release controls — user requirement
+
+This project has not been released as a production product yet.
+Until the user explicitly authorizes the production release, every OS agent
+(Windows, Linux, macOS) must show working **SIMULATE** and **EXIT** buttons.
+
+- Keep the controls in the shared UI and shared controller.
+- Environment selection, backend domain and build packaging must not hide them.
+- New OS runtimes must implement their unlock/exit actions through their adapter.
+- Do not remove or disable these controls without the user's explicit instruction.
+- Linux/macOS are currently placeholders; this rule applies when implemented.
+
+## OS versions and download catalog
+
+- Maintain independent versions in `releases/windows/VERSION`,
+  `releases/linux/VERSION`, and `releases/macos/VERSION`.
+- Keep the version catalog in `releases/README.md` consistent with those files.
+- Preserve the visible catalog link near the top of the root README.
+- When publishing an actual package, add its OS, version, creation date/time,
+  and exact download link to the catalog; retain older published entries.
+- Never show a download as available before its package has actually been published.
+- Placeholder versions and unreleased builds must be clearly identified.

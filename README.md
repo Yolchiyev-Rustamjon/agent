@@ -3,17 +3,36 @@
 Premium fullscreen biometric authentication terminal built with
 Python + pywebview + HTML/CSS/JS.
 
+### Agent versiyalari
+
+**[📦 Versiyalarni ko‘rish va yuklab olish](releases/README.md)**
+
+Windows, Linux va macOS versiyalari alohida yuritiladi. Katalogda har bir
+OSning versiyasi, tayyorlik holati va yuklab olish sahifasi ko‘rsatiladi.
+
 ## Structure
 
-```
+```text
 agent/
-├── main.py            ← Python backend (pywebview + API calls)
-├── requirements.txt
-└── ui/
-    ├── index.html     ← UI shell + screen markup
-    ├── style.css      ← Premium dark enterprise styling
-    └── app.js         ← Frontend state machine
+├── main.py                  # Shared launcher
+├── app/                     # Bootstrap, UI controller and asset paths
+├── core/                    # Authentication, configuration and backend client
+├── providers/               # Face and remote phone approval
+├── platform_adapters/
+│   ├── windows/             # Implemented Windows runtime and OS integration
+│   ├── linux/               # Explicitly unavailable placeholders
+│   └── macos/               # Explicitly unavailable placeholders
+├── storage/                 # Secure-storage interfaces and legacy persistence
+├── services/                # LAN discovery and agent state
+├── ui/                      # Shared HTML/CSS/JS
+├── builders/                # OS-specific build files in one common directory
+├── tests/
+└── docs/
 ```
+
+Old `windows.*` and moved `core.*` imports remain compatibility aliases.
+The application still runs on Windows; Linux/macOS runtime support is not
+implemented. See [migration report](docs/platform-migration-report.md).
 
 ## Install
 
@@ -29,15 +48,39 @@ python main.py
 
 ## Configuration
 
-The agent reads explicit environment variables. Production-safe defaults keep
-developer and demo controls disabled; TLS verification is not disabled.
+The agent reads explicit environment variables. Demo mode is enabled by default
+and keeps the real lock behavior while exposing SIMULATE and EXIT controls.
+TLS verification is not disabled.
+
+Pre-release project rule: **SIMULATE** and **EXIT** remain visible in every
+OS agent until the user explicitly approves production release. Environment
+variables cannot hide them while `PRE_RELEASE` is enabled. See `AGENTS.md`.
+
+The same agent supports local, ngrok, and custom HTTPS backends. Set
+`ADBIOGUARD_API_BASE` before starting it; all API requests and phone approval
+QR URLs use this address. Loopback HTTP (`localhost`, `127.0.0.1`, `::1`) also
+works in production mode. Remote production backends require HTTPS.
+Ngrok requests include the browser-warning bypass header.
+
+```powershell
+# Choose the backend for this run:
+$env:ADBIOGUARD_API_BASE = 'http://localhost:8000'
+# Or: 'https://sibilantly-penanceless-young.ngrok-free.dev'
+# Or: 'https://adauth.tech'
+python main.py
+```
+
+For phone QR approval, use a backend address reachable from the phone.
+`localhost` in a phone browser points to the phone itself; use the ngrok or
+public HTTPS address for that flow. The backend must serve the documented
+API endpoints and `/agent/mobile/` routes on the selected domain.
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `ADBIOGUARD_ENV` | `production` | `production`, `development`, or `testing` |
 | `ADBIOGUARD_API_BASE` | Current deployed HTTPS backend URL | External BioGuard Backend base URL |
 | `ADBIOGUARD_DEV_MODE` | `false` | Enables the visible developer controls only when explicitly set |
-| `ADBIOGUARD_DEMO_MODE` | `false` | Enables existing demo UI indication only when explicitly set |
+| `ADBIOGUARD_DEMO_MODE` | `true` | Pre-release forces SIMULATE and EXIT visible; this setting applies after release |
 
 Example for a local development backend:
 
@@ -53,6 +96,7 @@ Production deployments should explicitly set:
 ```powershell
 $env:ADBIOGUARD_ENV = 'production'
 $env:ADBIOGUARD_API_BASE = 'https://sibilantly-penanceless-young.ngrok-free.dev'
+$env:ADBIOGUARD_DEMO_MODE = 'true' # pre-release SIMULATE and EXIT stay visible
 python main.py
 ```
 
@@ -106,3 +150,15 @@ GET  /api/fingerprint/phone/status/{session_id}/
      resp: "pending" | "completed" | "expired"
 ```
 # agent
+
+## Windows packaging
+
+Run from the project root after generating `icon.ico` and supplying
+`ui/qrcode.min.js` (the CI workflow already does both):
+
+```powershell
+pyinstaller builders/windows/bioguard.spec --noconfirm
+& 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' builders/windows/bioguard_installer.iss
+```
+
+All builder files live under `builders/`; root build entrypoints have been removed.

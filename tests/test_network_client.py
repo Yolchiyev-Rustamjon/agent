@@ -22,6 +22,16 @@ class RecordingTransport:
 
 
 class NetworkClientTests(unittest.TestCase):
+    def test_ngrok_requests_skip_browser_warning(self):
+        transport = RecordingTransport(b'{"status":"ok"}')
+        client = BioGuardApiClient("https://sibilantly-penanceless-young.ngrok-free.dev", transport=transport)
+        self.assertTrue(client.is_online())
+        self.assertEqual(transport.requests[0][0].get_header("Ngrok-skip-browser-warning"), "true")
+
+    def test_html_warning_page_does_not_count_as_online(self):
+        transport = RecordingTransport(b'<!DOCTYPE html><html><body>ngrok warning</body></html>')
+        self.assertFalse(BioGuardApiClient("https://backend.example", transport=transport).is_online())
+
     def test_post_preserves_legacy_json_payload_and_signed_headers(self):
         """Would fail if centralization changed a deployed request body or headers."""
         transport = RecordingTransport(b'{"session_id":"s-1"}')

@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 
 from .errors import (
     BackendAuthenticationError,
@@ -179,6 +180,8 @@ class BioGuardApiClient:
             raise BackendUnavailableError("BioGuard Backend is unavailable") from error
 
         try:
+            if raw.lstrip().lower().startswith((b"<!doctype html", b"<html")):
+                raise BackendResponseError("Backend returned an HTML page instead of an API response")
             return json.loads(raw)
         except (TypeError, json.JSONDecodeError):
             try:
@@ -187,7 +190,10 @@ class BioGuardApiClient:
                 raise BackendResponseError("Backend returned a non-text response") from error
 
     def _headers(self, method: str, include_signed_headers: bool) -> dict[str, str]:
-        headers: dict[str, str] = {}
+        headers: dict[str, str] = {"Accept": "application/json"}
+        hostname = urlparse(self._api_base).hostname or ""
+        if hostname.endswith((".ngrok-free.dev", ".ngrok-free.app", ".ngrok.io", ".ngrok.app")):
+            headers["ngrok-skip-browser-warning"] = "true"
         if method == "POST":
             headers["Content-Type"] = "application/json"
         if not include_signed_headers or self._signed_headers_provider is None:

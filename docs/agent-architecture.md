@@ -8,24 +8,28 @@ models, migrations, authentication views, or a replacement backend.
 
 ## Current runtime architecture
 
-`main.py` is a Windows-only entrypoint. It constructs a pywebview window,
-imports Windows locking modules, and exposes `windows.bioguard_api.BioGuardAPI`
-directly to the HTML/JavaScript UI. `BioGuardAPI` starts sessions, uploads a
-webcam frame for face verification, polls phone-approval endpoints, controls
-the Windows lock UI, and calls standalone HTTP helper functions.
+`main.py` delegates to `app.bootstrap`, which selects the operating system
+adapter. Windows startup and native UI calls live in
+`platform_adapters/windows/runtime.py`; `app.controller.BioGuardAPI` receives
+its platform adapter and handles shared UI/authentication/enrollment behavior.
+Linux/macOS adapters are explicit unavailable placeholders.
 
-`api.client` performs backend requests; `core.activation` performs device
-activation; `core.cert` manages RSA key/certificate files; and `core.offline`
-contains local password fallback. The active factors are webcam face
-verification and remote phone biometric approval. There is no native desktop
-fingerprint provider, Windows Hello provider, FIDO2 provider, common policy
-engine, audit queue, or test suite.
+`core.network.BioGuardApiClient` centralizes backend requests; `api.client`
+retains compatibility wrappers. `core.auth.AuthenticationManager` selects
+providers and enforces the supplied provider policy. `core.cert` retains
+certificate/signing behavior while delegating legacy persistence to storage;
+`core.offline` delegates JSON file access while retaining password verification.
+LAN and disable state live in `services/`.
+
+The active providers remain webcam face verification and remote phone
+approval. Native desktop fingerprint, Windows Hello and FIDO2 providers
+are not implemented. See [platform migration report](platform-migration-report.md).
 
 ## Incremental target architecture
 
 ```mermaid
 flowchart TD
-    UI[pywebview UI] --> APP[Windows UI orchestration]
+    UI[pywebview UI] --> APP[Shared application controller]
     APP --> AUTH[core.auth.AuthenticationManager]
     AUTH --> PROVIDER[providers.AuthProvider]
     PROVIDER --> FACE[BioGuardFaceProvider]
@@ -62,7 +66,7 @@ would shadow Python's standard-library `platform` module.
 | Webcam POST to `/api/face/agent/check/` | `BioGuardFaceProvider` | Keep payload and backend statuses unchanged. |
 | Phone QR polling | `RemoteApprovalProvider` | Keep QR URLs, intervals, timeouts, and statuses unchanged. |
 | `BioGuardAPI` auth decisions | `AuthenticationManager` | Keep pywebview methods and JS callbacks unchanged. |
-| Windows session/lock/display calls | `WindowsPlatformAdapter` | Delegate to existing functions without moving them yet. |
+| Windows session/lock/display calls | `WindowsPlatformAdapter` | Delegate to relocated Windows modules. |
 | `core.cert` | Legacy compatibility signer | Do not change deployed signature protocol in Phase 2. |
 | `core.offline` | Legacy offline path | Do not label it policy-authorized until signed policy exists. |
 
@@ -70,20 +74,15 @@ would shadow Python's standard-library `platform` module.
 Phase 2. A provider interface alone is not proof of a secure platform
 credential; both require backend registration and assertion verification.
 
-## Bootstrap direction
+## Bootstrap
 
-The current `main.py` remains the Windows entrypoint. A small factory will
-construct dependencies explicitly:
+`app.bootstrap.create_controller(window, platform_adapter=None, api_client=None)`
+assembles the controller with its selected platform adapter and configures the
+disable service. `app.paths.application_root()` resolves source and frozen
+bundle UI paths. Native Windows imports occur only when its runtime is loaded.
 
-```python
-platform = WindowsPlatformAdapter()
-api_client = BioGuardApiClient(settings)
-providers = [BioGuardFaceProvider(api_client), RemoteApprovalProvider(api_client)]
-authentication = AuthenticationManager(providers)
-```
-
-The existing `BioGuardAPI` receives these dependencies. Later platform
-entrypoints can construct Linux and macOS adapters with the same contracts.
+Old module paths remain compatibility aliases during the transition. The new
+source locations are documented in the approved file-structure proposal.
 
 ## Deferred architecture
 

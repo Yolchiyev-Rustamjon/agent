@@ -43,7 +43,7 @@ jobs:
 
     - name: PyInstaller bilan EXE yaratish
       run: |
-        pyinstaller bioguard.spec --noconfirm
+        pyinstaller builders/windows/bioguard.spec --noconfirm
 
     - name: Inno Setup o'rnatish
       run: |
@@ -51,11 +51,21 @@ jobs:
 
     - name: Installer yaratish
       run: |
-        & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" bioguard_installer.iss
+        $agentVersion = (Get-Content releases/windows/VERSION -Raw).Trim()
+        & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$agentVersion" builders/windows/bioguard_installer.iss
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: OS va versiya bo'yicha arxivlash
+      run: |
+        $agentVersion = (Get-Content releases/windows/VERSION -Raw).Trim()
+        python builders/archive_package.py --os windows --file "installer_output/BioGuard_Setup_v$agentVersion.exe"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        "AGENT_VERSION=$agentVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
     - name: Tayyor faylni yuklash
       uses: actions/upload-artifact@v4
       with:
-        name: BioGuard-Installer
-        path: installer_output\BioGuard_Setup_v1.0.0.exe
+        name: BioGuard-windows-${{ env.AGENT_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: releases/windows/*/
+        if-no-files-found: error
         retention-days: 30

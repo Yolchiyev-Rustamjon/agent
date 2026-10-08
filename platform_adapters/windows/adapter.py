@@ -22,16 +22,16 @@ class WindowsPlatformAdapter(PlatformAdapter):
         return "windows"
 
     def lock_session(self) -> None:
-        from windows.session_monitor import relock_system
+        from platform_adapters.windows.session_monitor import relock_system
 
         relock_system()
 
     def unlock_session(self) -> None:
-        from core.display_mode import switch_extend
-        from core.keyboard import stop_keyboard_block
-        from core.monitors import stop_fullscreen_monitor
-        from core.taskbar import show_taskbar
-        from windows.overlay import destroy_overlays
+        from platform_adapters.windows.display_mode import switch_extend
+        from platform_adapters.windows.keyboard import stop_keyboard_block
+        from platform_adapters.windows.monitors import stop_fullscreen_monitor
+        from platform_adapters.windows.taskbar import show_taskbar
+        from platform_adapters.windows.overlay import destroy_overlays
 
         stop_keyboard_block()
         stop_fullscreen_monitor()
@@ -49,7 +49,7 @@ class WindowsPlatformAdapter(PlatformAdapter):
         }
 
     def start_service(self) -> None:
-        from windows.session_monitor import start_session_monitor
+        from platform_adapters.windows.session_monitor import start_session_monitor
 
         start_session_monitor()
 
@@ -59,3 +59,28 @@ class WindowsPlatformAdapter(PlatformAdapter):
 
             self._storage = WindowsSecureStorage()
         return self._storage
+
+    def start_autolock(self, timeout, on_warn, on_lock) -> None:
+        from .autolock import start_autolock
+        start_autolock(timeout, on_warn, on_lock)
+
+    def stop_autolock(self) -> None:
+        from .autolock import stop_autolock
+        stop_autolock()
+
+    def disable_session(self) -> None:
+        from . import session_monitor
+        self.unlock_session()
+        if session_monitor.MAIN_WINDOW:
+            session_monitor.MAIN_WINDOW.hide()
+
+    def restart_agent(self) -> None:
+        import subprocess
+        import sys
+        import time
+        from app.paths import application_root
+        command = [sys.executable] if getattr(sys, "frozen", False) else [
+            sys.executable, str(application_root() / "main.py")]
+        subprocess.Popen(command, creationflags=subprocess.CREATE_NO_WINDOW)
+        time.sleep(1)
+        sys.exit(0)

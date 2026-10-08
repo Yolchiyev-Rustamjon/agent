@@ -33,3 +33,17 @@ class PlatformAdapter(ABC):
     @abstractmethod
     def secure_storage(self) -> SecureStorage:
         """Return the platform secure-storage implementation."""
+
+    def start_autolock(self, timeout, on_warn, on_lock) -> None:
+        """Start OS-specific idle monitoring."""
+        raise NotImplementedError
+
+    def stop_autolock(self) -> None:
+        raise NotImplementedError
+
+    def disable_session(self) -> None:
+        """Release agent UI for an authorized disable command."""
+        raise NotImplementedError
+
+    def restart_agent(self) -> None:
+        raise NotImplementedError

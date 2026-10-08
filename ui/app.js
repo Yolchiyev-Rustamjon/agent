@@ -33,7 +33,7 @@ const App = (() => {
 
     if (config.demo_mode)
       document.getElementById('header-mode').style.display = 'inline';
-    if (config.dev_mode)
+    if (config.dev_mode || config.demo_mode)
       document.getElementById('dev-bar').style.display = 'flex';
 
     if (!config.camera_ok) {
@@ -667,6 +667,15 @@ const App = (() => {
     showScreen('init', false);
   }
 
+  function onEnrollmentRequired() {
+    config.activated = false;
+    stopCamera();
+    callApi('stop_face_poll');
+    callApi('stop_finger_poll');
+    screenStack = [];
+    showScreen('setup', false);
+  }
+
   function onError(msg) { setInitStatus('Error: ' + msg); }
 
   /* â”€â”€ Blocked (doc 05) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
@@ -998,7 +1007,7 @@ const App = (() => {
     onQRExpired, setStatus,
     onBlocked, onAutolockWarning, onOfflineRetry,
     onActivated, onSetupStatus, onSetupError,
-    onInternetLost, onInternetRestored, onOfflineMode, onSessionError,
+    onInternetLost, onInternetRestored, onOfflineMode, onSessionError, onEnrollmentRequired,
     onPersonalOfflineSet, onPersonalOfflineError,
     onAdminPasswordSet, onAdminPasswordError,
     onAdminLoginOk, onAdminLoginFail,

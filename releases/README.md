@@ -1,0 +1,48 @@
+# Agent packages by operating system
+
+## Versiyalarni ko‘rish va yuklab olish
+
+| Operatsion tizim | Joriy versiya | Holati | Yuklab olish |
+| --- | --- | --- | --- |
+| Windows | [1.0.0](windows/VERSION) | Ishlab chiqilmoqda; installer hali Releases’da chiqarilmagan | Hali mavjud emas |
+| Linux | [0.0.0](linux/VERSION) | Agent hali tayyor emas | Hali mavjud emas |
+| macOS | [0.0.0](macos/VERSION) | Agent hali tayyor emas | Hali mavjud emas |
+
+**[📥 Chiqarilgan paketlar — GitHub Releases](https://github.com/Yolchiyev-Rustamjon/agent/releases)**
+
+Paket chiqarilganda uning versiyasi, sana-vaqti va aniq yuklab olish havolasi
+shu katalogga qo‘shiladi. Eski chiqarilgan versiyalar ham ro‘yxatda saqlanadi.
+GitHub Releases sahifasida mavjud paketlar Assets bo‘limidan yuklab olinadi.
+
+---
+
+Each OS has an independent `VERSION` file. Change only the version of the OS
+being updated. These are development packages; SIMULATE and EXIT remain enabled.
+Linux/macOS are not buildable agents yet; their `0.0.0` versions are placeholders.
+
+Generated layout:
+
+```text
+releases/windows/1.0.0/2026-10-08_18-30-00-000000_UZT/
+  BioGuard_Setup_v1.0.0.exe
+  manifest.json
+```
+
+Linux and macOS use the same layout under their own directories when their
+builders are implemented. Timestamp is Asia/Tashkent (UTC+05:00), including
+microseconds so separate builds do not overwrite each other. Manifest records
+OS, version, creation time, Git commit, file size and SHA-256.
+
+To archive an existing package from the repository root:
+
+```powershell
+python builders/archive_package.py --os windows --file installer_output/BioGuard_Setup_v1.0.0.exe
+```
+
+The Windows GitHub build reads `releases/windows/VERSION`, passes it into Inno
+Setup and archives its installer with this script. The uploaded Actions artifact
+preserves the OS/version/timestamp folders. No build is committed or published by
+the workflow; Git tracks this structure, scripts and version files. Generated
+packages are ignored locally. Current Actions retention is 30 days; this is not
+permanent distribution storage. Web integration and permanent hosting are outside
+this change.

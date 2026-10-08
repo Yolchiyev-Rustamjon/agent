@@ -45,6 +45,28 @@ class RecordingApiClient:
 
 
 class ActivationTests(unittest.TestCase):
+    def test_forced_org_activation_contacts_backend_with_existing_certificate(self):
+        activation = load_activation_module()
+        client = RecordingApiClient()
+        with (
+            patch.object(activation, "is_activated", return_value=True),
+            patch.object(activation, "get_default_client", return_value=client),
+        ):
+            result = activation.activate_org("activation-code", force=True)
+        self.assertEqual(result["certificate"]["cert_id"], "cert-1")
+        self.assertEqual(client.path, "/api/agent/activate/")
+
+    def test_forced_personal_activation_contacts_backend_with_existing_certificate(self):
+        activation = load_activation_module()
+        client = RecordingApiClient()
+        with (
+            patch.object(activation, "is_activated", return_value=True),
+            patch.object(activation, "get_default_client", return_value=client),
+        ):
+            result = activation.activate_personal("user@example.com", "password", force=True)
+        self.assertEqual(result["certificate"]["cert_id"], "cert-1")
+        self.assertEqual(client.path, "/api/agent/activate/personal/")
+
     def test_org_activation_uses_central_client_with_legacy_payload(self):
         """Would fail if activation bypassed the common client or changed fields."""
         client = RecordingApiClient()

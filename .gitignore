@@ -1,5 +1,6 @@
 # WebView cache (runtime data)
 .webview_data/
+.migration-backups/
 
 # PyInstaller output
 dist/
@@ -8,6 +9,11 @@ build/
 
 # Installer output
 installer_output/
+
+# Generated version archives (keep OS VERSION files and documentation in Git)
+/releases/windows/*/
+/releases/linux/*/
+/releases/macos/*/
 
 # Python cache
 __pycache__/

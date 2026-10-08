@@ -1,18 +1,22 @@
 # -*- mode: python ; coding: utf-8 -*-
 # AD BioGuard — PyInstaller spec
 
+from pathlib import Path
+
+PROJECT_ROOT = Path(SPECPATH).resolve().parents[1]
+
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
 a = Analysis(
-    ['main.py'],
-    pathex=['.'],
+    [str(PROJECT_ROOT / 'main.py')],
+    pathex=[str(PROJECT_ROOT)],
     binaries=collect_dynamic_libs('webview'),
     datas=[
-        ('ui/index.html',   'ui'),
-        ('ui/overlay.html', 'ui'),
-        ('ui/style.css',    'ui'),
-        ('ui/app.js',       'ui'),
-        ('ui/qrcode.min.js','ui'),
+        (str(PROJECT_ROOT / 'ui/index.html'),   'ui'),
+        (str(PROJECT_ROOT / 'ui/overlay.html'), 'ui'),
+        (str(PROJECT_ROOT / 'ui/style.css'),    'ui'),
+        (str(PROJECT_ROOT / 'ui/app.js'),       'ui'),
+        (str(PROJECT_ROOT / 'ui/qrcode.min.js'),'ui'),
         *collect_data_files('webview'),
     ],
     hiddenimports=[
@@ -49,7 +53,7 @@ exe = EXE(
     upx=True,
     console=False,
     uac_admin=True,
-    icon='icon.ico',
+    icon=str(PROJECT_ROOT / 'icon.ico'),
 )
 
 coll = COLLECT(

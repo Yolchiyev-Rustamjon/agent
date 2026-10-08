@@ -1,11 +1,17 @@
+#ifndef BioGuardProjectRoot
+#define BioGuardProjectRoot SourcePath + "\..\.."
+#endif
+
 ; AD BioGuard — Inno Setup installer
 ; Inno Setup 6+ kerak
 
 #define MyAppName      "AD BioGuard"
-#define MyAppVersion   "1.0.0"
+#ifndef MyAppVersion
+#define MyAppVersion Trim(FileRead(FileOpen(BioGuardProjectRoot + "\releases\windows\VERSION")))
+#endif
 #define MyAppPublisher "AD Systems"
 #define MyAppExeName   "BioGuard.exe"
-#define MyBuildDir     "dist\BioGuard"
+#define MyBuildDir     BioGuardProjectRoot + "\dist\BioGuard"
 
 [Setup]
 AppId={{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}
@@ -16,7 +22,7 @@ DefaultDirName={autopf}\AD BioGuard
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
-OutputDir=installer_output
+OutputDir={#BioGuardProjectRoot}\installer_output
 OutputBaseFilename=BioGuard_Setup_v{#MyAppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes

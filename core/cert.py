@@ -15,69 +15,47 @@ Oqim:
     - Server imzoni public key orqali tekshiradi (replay attack himoyasi)
 """
 
-import os
-import json
 import hmac
 import hashlib
 import time
+import sys
+import types
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.backends import default_backend
 
 
-CERT_DIR  = os.path.join(os.environ.get("APPDATA", ""), "ADBioGuard")
-CERT_FILE = os.path.join(CERT_DIR, "cert.json")
-KEY_FILE  = os.path.join(CERT_DIR, "private.pem")
-KEY_FILE_ENC = os.path.join(CERT_DIR, "private.pem.dpapi")
+from storage.legacy_windows_cert import (
+    CERT_DIR, CERT_FILE, KEY_FILE, KEY_FILE_ENC, save_cert, load_cert,
+    delete_cert, _load_private_key_bytes, _ensure_dir, _dpapi_encrypt, _dpapi_decrypt,
+)
+from storage import legacy_windows_cert as _certificate_storage
 
 
-def _ensure_dir():
-    os.makedirs(CERT_DIR, exist_ok=True)
+_PERSISTENCE_NAMES = frozenset({
+    "CERT_DIR", "CERT_FILE", "KEY_FILE", "KEY_FILE_ENC", "save_cert", "load_cert",
+    "delete_cert", "_load_private_key_bytes", "_ensure_dir", "_dpapi_encrypt", "_dpapi_decrypt",
+})
+
+
+class _CertificateCompatibilityModule(types.ModuleType):
+    """Keep legacy mutable attributes connected to the extracted storage module."""
+
+    def __getattribute__(self, name):
+        if name in _PERSISTENCE_NAMES:
+            return getattr(_certificate_storage, name)
+        return super().__getattribute__(name)
+
+    def __setattr__(self, name, value):
+        if name in _PERSISTENCE_NAMES:
+            setattr(_certificate_storage, name, value)
+        super().__setattr__(name, value)
+
+
+sys.modules[__name__].__class__ = _CertificateCompatibilityModule
 
 
 # ── TPM / DPAPI ───────────────────────────────────────────────────────────────
-
-def _dpapi_encrypt(data: bytes) -> bytes | None:
-    """Windows DPAPI (CryptProtectData) orqali shifrlaydi — TPM bog'langan."""
-    try:
-        import ctypes, ctypes.wintypes
-        crypt = ctypes.windll.crypt32
-        class DATA_BLOB(ctypes.Structure):
-            _fields_ = [("cbData", ctypes.wintypes.DWORD),
-                        ("pbData", ctypes.POINTER(ctypes.c_byte))]
-        buf = (ctypes.c_byte * len(data))(*data)
-        inp = DATA_BLOB(len(data), buf)
-        out = DATA_BLOB()
-        # CRYPTPROTECT_LOCAL_MACHINE=0 → faqat shu user ochib o'qiy oladi
-        if crypt.CryptProtectData(ctypes.byref(inp), None, None, None, None, 0,
-                                  ctypes.byref(out)):
-            encrypted = bytes(out.pbData[:out.cbData])
-            ctypes.windll.kernel32.LocalFree(out.pbData)
-            return encrypted
-    except Exception:
-        pass
-    return None
-
-
-def _dpapi_decrypt(data: bytes) -> bytes | None:
-    """Windows DPAPI orqali shifr ochadi."""
-    try:
-        import ctypes, ctypes.wintypes
-        crypt = ctypes.windll.crypt32
-        class DATA_BLOB(ctypes.Structure):
-            _fields_ = [("cbData", ctypes.wintypes.DWORD),
-                        ("pbData", ctypes.POINTER(ctypes.c_byte))]
-        buf = (ctypes.c_byte * len(data))(*data)
-        inp = DATA_BLOB(len(data), buf)
-        out = DATA_BLOB()
-        if crypt.CryptUnprotectData(ctypes.byref(inp), None, None, None, None, 0,
-                                    ctypes.byref(out)):
-            decrypted = bytes(out.pbData[:out.cbData])
-            ctypes.windll.kernel32.LocalFree(out.pbData)
-            return decrypted
-    except Exception:
-        pass
-    return None
 
 
 def generate_keypair() -> tuple[str, str]:
@@ -99,71 +77,14 @@ def generate_keypair() -> tuple[str, str]:
     return public_pem, private_pem
 
 
-def save_cert(cert_data: dict, private_pem: str):
-    """
-    Serverdan kelgan sertifikat va private key ni saqlaydi.
-    Doc 10: TPM mavjud bo'lsa DPAPI shifrlaydi, yo'q bo'lsa oddiy fayl.
-    """
-    _ensure_dir()
-    with open(CERT_FILE, "w") as f:
-        json.dump(cert_data, f)
-
-    pem_bytes = private_pem.encode()
-    encrypted = _dpapi_encrypt(pem_bytes)
-    if encrypted:
-        # TPM/DPAPI — shifrlangan holda saqlash (doc 10)
-        with open(KEY_FILE_ENC, "wb") as f:
-            f.write(encrypted)
-        # Oddiy fayl bo'lsa — o'chiramiz
-        if os.path.exists(KEY_FILE):
-            os.remove(KEY_FILE)
-        print("[cert] private key DPAPI (TPM) bilan shifrlandi")
-    else:
-        # Fallback — oddiy fayl, faqat owner o'qiy olsin
-        with open(KEY_FILE, "w") as f:
-            f.write(private_pem)
-        try:
-            os.chmod(KEY_FILE, 0o600)
-        except Exception:
-            pass
-        print("[cert] private key APPDATA ga saqlandi (DPAPI yo'q)")
-
-
-def _load_private_key_bytes() -> bytes | None:
-    """Private key ni yuklaydi — DPAPI yoki fallback."""
-    # DPAPI shifrlangan versiya
-    if os.path.exists(KEY_FILE_ENC):
-        with open(KEY_FILE_ENC, "rb") as f:
-            encrypted = f.read()
-        decrypted = _dpapi_decrypt(encrypted)
-        if decrypted:
-            return decrypted
-    # Fallback — oddiy fayl
-    if os.path.exists(KEY_FILE):
-        with open(KEY_FILE, "rb") as f:
-            return f.read()
-    return None
-
-
-def load_cert() -> dict | None:
-    """Saqlangan sertifikatni yuklaydi. Yo'q bo'lsa None."""
-    if not os.path.exists(CERT_FILE):
-        return None
-    try:
-        with open(CERT_FILE) as f:
-            return json.load(f)
-    except Exception:
-        return None
-
-
 def is_activated() -> bool:
     """Agent aktivatsiyadan o'tganmi?"""
-    return load_cert() is not None
+    return _certificate_storage.load_cert() is not None
 
 
 def get_org_slug() -> str:
     """Sertifikatdan org_slug oladi."""
-    cert = load_cert()
+    cert = _certificate_storage.load_cert()
     if not cert:
         return ""
     return cert.get("org_slug", "")
@@ -176,10 +97,10 @@ def sign_request(pc_id: str) -> dict:
     Server replay attack dan himoyalanadi.
     """
     try:
-        cert = load_cert()
+        cert = _certificate_storage.load_cert()
         if not cert:
             return {}
-        key_bytes = _load_private_key_bytes()
+        key_bytes = _certificate_storage._load_private_key_bytes()
         if not key_bytes:
             return {}
 
@@ -201,12 +122,3 @@ def sign_request(pc_id: str) -> dict:
     except Exception as e:
         print(f"[cert] sign error: {e}")
         return {}
-
-
-def delete_cert():
-    """Sertifikatni o'chiradi (deactivation)."""
-    for f in [CERT_FILE, KEY_FILE, KEY_FILE_ENC]:
-        try:
-            os.remove(f)
-        except Exception:
-            pass

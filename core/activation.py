@@ -20,12 +20,12 @@ class ActivationError(Exception):
     pass
 
 
-def activate_org(activation_code: str) -> dict:
+def activate_org(activation_code: str, *, force: bool = False) -> dict:
     """
     Org PC ni aktivatsiya qiladi.
     Activation Code — IT manager bergan kod, server qaysi orgga tegishli ekanini o'zi aniqlaydi.
     """
-    if is_activated():
+    if not force and is_activated():
         return {"status": "already_activated"}
 
     if not activation_code or not activation_code.strip():
@@ -67,9 +67,9 @@ def activate_org(activation_code: str) -> dict:
     return data
 
 
-def activate_personal(email: str, password: str) -> dict:
+def activate_personal(email: str, password: str, *, force: bool = False) -> dict:
     """Orgsiz foydalanuvchi aktivatsiyasi."""
-    if is_activated():
+    if not force and is_activated():
         return {"status": "already_activated"}
 
     public_pem, private_pem = generate_keypair()
