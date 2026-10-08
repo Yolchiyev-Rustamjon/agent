@@ -1,0 +1,275 @@
+--- a/apps/org/views.py
++++ b/apps/org/views.py
+@@ -166,22 +166,47 @@
+                 return Response({"error": "Token expired"}, status=400)
+ 
+             try:
+-                device = Device.objects.get(
++                device = Device.objects.select_for_update().get(
+                     pc_id=device_uuid,
+                     organization=org_token.org,
+                 )
+             except Device.DoesNotExist:
+                 return Response({"error": "Device not registered"}, status=400)
+ 
+-            if device.enrollment_status == Device.EnrollmentStatus.BROWSER_APPROVED:
+-                return Response({
+-                    "status": "enrollment_required",
+-                    "code": "AGENT_ENROLLMENT_REQUIRED",
+-                    "detail": "Agent enrollment required",
+-                }, status=409)
+-
+-            if device.license != license_key:
++            if not org_token.org.is_active or device.revoked_at is not None:
++                return Response({"detail": "Organization inactive or device revoked"}, status=403)
++
++            browser_pending = device.enrollment_status == Device.EnrollmentStatus.BROWSER_APPROVED
++            if browser_pending:
++                # A valid, unused token authorizes enrollment only for an existing
++                # browser-approved device in that token's organization. QR approval
++                # alone and admin is_active edits still cannot activate the agent.
++                if device.cert or device.device_public_key:
++                    return Response({"detail": "Device already has enrollment credentials"}, status=409)
++                from cryptography.exceptions import UnsupportedAlgorithm
++                from cryptography.hazmat.primitives import serialization
++                from cryptography.hazmat.primitives.asymmetric import rsa
++                if not isinstance(public_key, str) or len(public_key) > 16384:
++                    return Response({"detail": "Invalid public key"}, status=400)
++                try:
++                    parsed_key = serialization.load_pem_public_key(public_key.encode('utf-8'))
++                except (ValueError, TypeError, UnsupportedAlgorithm):
++                    return Response({"detail": "Invalid public key"}, status=400)
++                if not isinstance(parsed_key, rsa.RSAPublicKey) or parsed_key.key_size < 2048:
++                    return Response({"detail": "RSA public key of at least 2048 bits required"}, status=400)
++                if not isinstance(license_key, str) or not license_key.strip() or len(license_key) > 255:
++                    return Response({"detail": "Invalid license"}, status=400)
++
++            # Browser registration cannot read the Windows ProductId and stores
++            # UNKNOWN. Set that metadata only after token and key validation.
++            if device.license != license_key and not (browser_pending and device.license == "UNKNOWN"):
+                 return Response({"error": "License mismatch"}, status=400)
++            if browser_pending:
++                device.license = license_key
++                if device.platform == Device.Platform.WINDOWS:
++                    device.identifiers = {**device.identifiers, "product_id": license_key}
++                device.enrollment_status = Device.EnrollmentStatus.AGENT_ENROLLED
++                device.enrolled_at = timezone.now()
+ 
+             cert = str(uuid.uuid4())
+ 
+--- a/apps/device/tests.py
++++ b/apps/device/tests.py
+@@ -184,7 +184,7 @@
+ 
+ class DevicePlatformUiContractTests(TestCase):
+     def test_browser_approved_device_is_labeled_not_activatable_in_list(self):
+-        script = (Path(settings.BASE_DIR) / "static" / "js" / "devices.js").read_text()
++        script = (Path(settings.BASE_DIR) / "static" / "js" / "devices.js").read_text(encoding='utf-8')
+         template = (Path(settings.BASE_DIR) / "templates" / "devices.html").read_text(encoding="utf-8")
+         self.assertIn("browser_approved", script)
+         self.assertIn("Agent enrollment kutilmoqda", script)
+@@ -193,8 +193,8 @@
+         self.assertIn("escapeHtml", script)
+ 
+     def test_devices_page_has_platform_filter_and_add_form_selector(self):
+-        template = (Path(settings.BASE_DIR) / "templates" / "devices.html").read_text()
+-        script = (Path(settings.BASE_DIR) / "static" / "js" / "devices.js").read_text()
++        template = (Path(settings.BASE_DIR) / "templates" / "devices.html").read_text(encoding='utf-8')
++        script = (Path(settings.BASE_DIR) / "static" / "js" / "devices.js").read_text(encoding='utf-8')
+ 
+         self.assertIn('id="platformFilter"', template)
+         self.assertIn('<option value="windows">Windows</option>', template)
+@@ -206,8 +206,8 @@
+         self.assertIn('platform:          document.getElementById("platform").value', script)
+ 
+     def test_add_form_uses_platform_specific_identifier_help(self):
+-        template = (Path(settings.BASE_DIR) / "templates" / "devices.html").read_text()
+-        script = (Path(settings.BASE_DIR) / "static" / "js" / "devices.js").read_text()
++        template = (Path(settings.BASE_DIR) / "templates" / "devices.html").read_text(encoding='utf-8')
++        script = (Path(settings.BASE_DIR) / "static" / "js" / "devices.js").read_text(encoding='utf-8')
+ 
+         self.assertIn('id="licenseField"', template)
+         self.assertIn('id="pcIdHint"', template)
+@@ -215,7 +215,7 @@
+         self.assertIn("'UNKNOWN'", script)
+ 
+     def test_add_form_has_platform_specific_identifier_fields(self):
+-        template = (Path(settings.BASE_DIR) / "templates" / "devices.html").read_text()
++        template = (Path(settings.BASE_DIR) / "templates" / "devices.html").read_text(encoding='utf-8')
+         for field_id in ("machine_guid", "product_id", "platform_uuid", "serial", "machine_id", "product_uuid"):
+             self.assertIn(f'id="{field_id}"', template)
+         self.assertIn('id="windowsIdentifiers"', template)
+@@ -223,7 +223,7 @@
+         self.assertIn('id="linuxIdentifiers"', template)
+ 
+     def test_target_scan_polls_for_helper_identity_every_second(self):
+-        template = (Path(settings.BASE_DIR) / "templates" / "device_scan.html").read_text()
++        template = (Path(settings.BASE_DIR) / "templates" / "device_scan.html").read_text(encoding='utf-8')
+         self.assertIn("timer=setTimeout(poll,1000)", template)
+ 
+ 
+@@ -512,7 +512,7 @@
+                 "activation_code": token.token, "device_uuid": device.pc_id,
+                 "windows_license": "UNKNOWN", "public_key": "fake-key",
+             }), content_type="application/json",
+-        ).status_code, 409)
++        ).status_code, 400)
+         self.assertEqual(self.target.post(
+             "/api/agent/check-pc/", data=json.dumps({
+                 "device_uuid": device.pc_id, "windows_license": "UNKNOWN",
+@@ -544,7 +544,7 @@
+             "detail": "Agent enrollment required",
+         })
+ 
+-    def test_browser_approved_activation_uses_normalized_enrollment_error(self):
++    def test_browser_approved_activation_rejects_invalid_public_key(self):
+         payload = self.create_session("windows", device_id="WINDOWS-ACTIVATION")
+         phone = self.phone_claim(payload)
+         phone.post(f"/api/devices/browser-enrollment/session/{payload['session_id']}/approve/")
+@@ -561,12 +561,8 @@
+             content_type="application/json",
+         )
+ 
+-        self.assertEqual(response.status_code, 409)
+-        self.assertEqual(response.json(), {
+-            "status": "enrollment_required",
+-            "code": "AGENT_ENROLLMENT_REQUIRED",
+-            "detail": "Agent enrollment required",
+-        })
++        self.assertEqual(response.status_code, 400)
++        self.assertEqual(response.json(), {"detail": "Invalid public key"})
+         self.assertFalse(OrgToken.objects.get(pk=token.pk).is_used)
+ 
+     def test_cleanup_expires_old_pending_sessions(self):
+@@ -714,5 +710,8 @@
+                     f"/api/devices/browser-enrollment/session/{payload['session_id']}/binary/linux/amd64/",
+                     {"scan_token": payload["scan_token"]},
+                 )
+-        self.assertEqual(response.status_code, 200)
+-        self.assertEqual(b"".join(response.streaming_content), b"amd64-binary")
++                try:
++                    self.assertEqual(response.status_code, 200)
++                    self.assertEqual(b"".join(response.streaming_content), b"amd64-binary")
++                finally:
++                    response.close()
+--- /dev/null
++++ b/apps/org/test_installer_enrollment.py
+@@ -0,0 +1,118 @@
++import json
++from datetime import timedelta
++
++from cryptography.hazmat.primitives import serialization
++from cryptography.hazmat.primitives.asymmetric import rsa
++from django.test import TestCase
++from django.utils import timezone
++from apps.common.models import Device, Organization, Users
++from apps.org.models import OrgToken
++
++
++class InstallerEnrollmentTests(TestCase):
++    @classmethod
++    def setUpTestData(cls):
++        cls.public_key = rsa.generate_private_key(public_exponent=65537, key_size=2048).public_key().public_bytes(
++            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
++
++    def setUp(self):
++        self.org = Organization.objects.create(name='Installer org', slug='installer-org')
++        self.device = Device.objects.create(organization=self.org, pc_id='machine-guid',
++            license='UNKNOWN', platform='windows', location='Office',
++            identifiers={'machine_guid': 'machine-guid'}, is_active=False,
++            enrollment_status=Device.EnrollmentStatus.BROWSER_APPROVED)
++        self.token = OrgToken.objects.create(org=self.org)
++
++    def activate(self, **overrides):
++        data = dict(activation_code=self.token.token, device_uuid=self.device.pc_id,
++                    windows_license='REAL-PRODUCT-ID', public_key=self.public_key)
++        data.update(overrides)
++        return self.client.post('/api/agent/activate/', json.dumps(data), content_type='application/json')
++
++    def assert_pending(self):
++        self.device.refresh_from_db()
++        self.token.refresh_from_db()
++        self.assertFalse(self.device.is_active)
++        self.assertFalse(self.token.is_used)
++        self.assertIsNone(self.device.cert)
++        self.assertIsNone(self.device.device_public_key)
++        self.assertEqual(self.device.license, 'UNKNOWN')
++
++    def test_valid_token_completes_browser_registration_and_preflight(self):
++        response = self.activate()
++        self.assertEqual(response.status_code, 200, response.content)
++        self.device.refresh_from_db()
++        self.token.refresh_from_db()
++        self.assertEqual(response.json()['certificate']['cert_id'], self.device.cert)
++        self.assertEqual(self.device.enrollment_status, Device.EnrollmentStatus.AGENT_ENROLLED)
++        self.assertTrue(self.device.is_active)
++        self.assertTrue(self.token.is_used)
++        self.assertEqual(self.device.device_public_key, self.public_key)
++        self.assertEqual(self.device.license, 'REAL-PRODUCT-ID')
++        self.assertEqual(self.device.identifiers['product_id'], 'REAL-PRODUCT-ID')
++        self.assertIsNotNone(self.device.enrolled_at)
++        self.assertEqual(self.device.attestation_status, Device.AttestationStatus.NOT_PROVIDED)
++        check = self.client.post('/api/agent/check-pc/', json.dumps(dict(
++            device_uuid=self.device.pc_id, windows_license='REAL-PRODUCT-ID')), content_type='application/json')
++        self.assertEqual(check.status_code, 200, check.content)
++        Users.objects.create(organization=self.org, username='User', fio='Test user', lavozim='Employee')
++        session = self.client.post('/api/agent/session/start/', json.dumps(dict(
++            pc_id=self.device.pc_id, username='User')), content_type='application/json')
++        self.assertEqual(session.status_code, 200, session.content)
++        self.assertEqual(session.json()['status'], 'pending')
++        cert = self.device.cert
++        self.assertEqual(self.activate().status_code, 400)
++        self.device.refresh_from_db()
++        self.assertEqual(self.device.cert, cert)
++
++    def test_invalid_token_cannot_enroll(self):
++        self.assertEqual(self.activate(activation_code='invalid').status_code, 400)
++        self.assert_pending()
++
++    def test_expired_token_cannot_enroll(self):
++        self.token.expires_at = timezone.now() - timedelta(seconds=1)
++        self.token.save(update_fields=['expires_at'])
++        self.assertEqual(self.activate().status_code, 400)
++        self.assert_pending()
++
++    def test_other_organization_token_cannot_enroll(self):
++        other = Organization.objects.create(name='Other', slug='other-installer')
++        token = OrgToken.objects.create(org=other)
++        self.assertEqual(self.activate(activation_code=token.token).status_code, 400)
++        token.refresh_from_db()
++        self.assertFalse(token.is_used)
++        self.assert_pending()
++
++    def test_unknown_device_cannot_enroll(self):
++        self.assertEqual(self.activate(device_uuid='unregistered').status_code, 400)
++        self.assert_pending()
++
++    def test_invalid_public_key_cannot_enroll(self):
++        self.assertEqual(self.activate(public_key='fake-key').status_code, 400)
++        self.assert_pending()
++
++    def test_weak_public_key_cannot_enroll(self):
++        weak = rsa.generate_private_key(public_exponent=65537, key_size=1024).public_key().public_bytes(
++            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
++        self.assertEqual(self.activate(public_key=weak).status_code, 400)
++        self.assert_pending()
++
++    def test_revoked_device_cannot_enroll(self):
++        self.device.revoked_at = timezone.now()
++        self.device.save(update_fields=['revoked_at'])
++        self.assertEqual(self.activate().status_code, 403)
++        self.assert_pending()
++
++    def test_inactive_organization_cannot_enroll(self):
++        self.org.is_active = False
++        self.org.save(update_fields=['is_active'])
++        self.assertEqual(self.activate().status_code, 403)
++        self.assert_pending()
++
++    def test_manual_device_license_mismatch_is_still_rejected(self):
++        self.device.enrollment_status = Device.EnrollmentStatus.MANUAL_REGISTERED
++        self.device.license = 'EXPECTED'
++        self.device.save()
++        self.assertEqual(self.activate().status_code, 400)
++        self.token.refresh_from_db()
++        self.assertFalse(self.token.is_used)
