@@ -14,6 +14,11 @@ def source_code():
 
 
 class InstallerCancellationTests(unittest.TestCase):
+    def test_timer_callback_types_are_supported_by_inno_setup_6(self):
+        code = source_code()
+        self.assertNotRegex(code, r'\bNativeInt\b')
+        self.assertRegex(code, r'lpTimerFunc:\s*Longword')
+
     def test_network_checks_never_use_synchronous_send_or_wait(self):
         code = source_code()
         self.assertNotRegex(code, r"\.Open\('POST',\s*Url,\s*False\)")
