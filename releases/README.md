@@ -4,7 +4,7 @@
 
 | Operatsion tizim | Joriy versiya | Holati | Yuklab olish |
 | --- | --- | --- | --- |
-| Windows | [1.0.0](windows/VERSION) | Ishlab chiqilmoqda; installer hali Releases’da chiqarilmagan | Hali mavjud emas |
+| Windows | [1.0.0](windows/VERSION) | Development / pre-release | [EXE yuklab olish](https://github.com/Yolchiyev-Rustamjon/agent/releases/download/windows-v1.0.0-20261008-181915-837413/BioGuard_Setup_v1.0.0.exe) |
 | Linux | [0.0.0](linux/VERSION) | Agent hali tayyor emas | Hali mavjud emas |
 | macOS | [0.0.0](macos/VERSION) | Agent hali tayyor emas | Hali mavjud emas |
 
@@ -13,6 +13,12 @@
 Paket chiqarilganda uning versiyasi, sana-vaqti va aniq yuklab olish havolasi
 shu katalogga qo‘shiladi. Eski chiqarilgan versiyalar ham ro‘yxatda saqlanadi.
 GitHub Releases sahifasida mavjud paketlar Assets bo‘limidan yuklab olinadi.
+
+### Chiqarilgan versiyalar
+
+| OS | Versiya | Sana-vaqt (UZT) | Paket |
+| --- | --- | --- | --- |
+| Windows | 1.0.0 | 2026-10-08 18:19:15 | [Release va manifest](https://github.com/Yolchiyev-Rustamjon/agent/releases/tag/windows-v1.0.0-20261008-181915-837413) |
 
 ---
 
