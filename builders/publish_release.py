@@ -38,13 +38,17 @@ def release_plan(folder):
         files.append(path)
     if not files or len({path.name for path in files}) != len(files):
         raise ValueError('Missing or duplicate packages')
+    checksums = ''.join(record['sha256'] + '  ' + record['name'] + '\n' for record in manifest['files'])
+    checksum_path = folder / 'SHA256SUMS.txt'
+    if not checksum_path.is_file() or checksum_path.read_text(encoding='utf-8') != checksums:
+        raise ValueError('SHA256SUMS.txt differs from the verified manifest')
     tag = f'{system}-v{version}-' + created.strftime('%Y%m%d-%H%M%S-%f')
     return {'tag_name': tag, 'target_commitish': commit,
             'name': f'{system.title()} v{version} — {created.isoformat()}',
             'body': 'Development / pre-release package. SIMULATE and EXIT remain enabled.\n\n'
                     'Download the installer from Assets. manifest.json includes creation time, '
                     'commit and SHA-256. Native OS enforcement is not production-ready.',
-            'draft': True, 'prerelease': True, 'make_latest': 'false'}, [*files, manifest_path]
+            'draft': True, 'prerelease': True, 'make_latest': 'false'}, [*files, manifest_path, checksum_path]
 
 
 def _api(method, url, token, body=None):

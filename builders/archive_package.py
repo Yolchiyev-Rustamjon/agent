@@ -25,7 +25,7 @@ def read_version(system, root=ROOT):
 def archive_package(system, package, root=ROOT, now=None, commit=None):
     version = read_version(system, root)
     package = Path(package)
-    if not package.is_file() or package.name == 'manifest.json':
+    if not package.is_file() or package.name in ('manifest.json', 'SHA256SUMS.txt', 'README.md'):
         raise ValueError('Provide an existing agent package')
     created = now or datetime.now(UZT)
     if created.tzinfo is None:
@@ -48,6 +48,11 @@ def archive_package(system, package, root=ROOT, now=None, commit=None):
                     'files': [{'name': target.name, 'size': target.stat().st_size,
                                'sha256': digest.hexdigest()}]}
         (destination / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+        (destination / 'SHA256SUMS.txt').write_text(digest.hexdigest() + '  ' + target.name + '\n', encoding='utf-8')
+        (destination / 'README.md').write_text(
+            f'# {system.title()} v{version}\n\nCreated: {created.isoformat()} (UZT)\n\n'
+            f'[Download installer]({target.name}) · [SHA-256](SHA256SUMS.txt) · [Manifest](manifest.json)\n\n'
+            'Development / pre-release; SIMULATE and EXIT remain enabled.\n', encoding='utf-8')
     except Exception:
         # Only remove this newly created archive; never touch the input package.
         shutil.rmtree(destination)

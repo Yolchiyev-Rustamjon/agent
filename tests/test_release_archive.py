@@ -26,6 +26,8 @@ class ReleaseArchiveTests(unittest.TestCase):
             self.assertEqual(manifest['files'][0]['sha256'], hashlib.sha256(source.read_bytes()).hexdigest())
             self.assertEqual(manifest['version'], '1.2.3')
             self.assertEqual(manifest['commit'], 'abc123')
+            self.assertEqual((target / 'SHA256SUMS.txt').read_text(),
+                hashlib.sha256(source.read_bytes()).hexdigest() + '  installer.exe\n')
             self.assertEqual(read_version('linux', root), '0.4.0')
             with self.assertRaises(FileExistsError):
                 archive_package('windows', source, root=root, now=now, commit='abc123')

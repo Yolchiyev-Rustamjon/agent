@@ -10,10 +10,7 @@ build/
 # Installer output
 installer_output/
 
-# Generated version archives (keep OS VERSION files and documentation in Git)
-/releases/windows/*/
-/releases/linux/*/
-/releases/macos/*/
+# Versioned agent packages under releases/ are intentionally tracked.
 
 # Python cache
 __pycache__/

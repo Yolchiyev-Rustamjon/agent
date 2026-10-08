@@ -16,9 +16,9 @@ GitHub Releases sahifasida mavjud paketlar Assets bo‘limidan yuklab olinadi.
 
 ### Chiqarilgan versiyalar
 
-| OS | Versiya | Sana-vaqt (UZT) | Paket |
-| --- | --- | --- | --- |
-| Windows | 1.0.0 | 2026-10-08 18:19:15 | [Release va manifest](https://github.com/Yolchiyev-Rustamjon/agent/releases/tag/windows-v1.0.0-20261008-181915-837413) |
+| OS | Versiya | Sana-vaqt (UZT) | Papka | Hash |
+| --- | --- | --- | --- | --- |
+| Windows | 1.0.0 | 2026-10-08 18:19:15 | [EXE va manifest](windows/1.0.0/2026-10-08_18-19-15-837413_UZT/) | [SHA-256](windows/1.0.0/2026-10-08_18-19-15-837413_UZT/SHA256SUMS.txt) |
 
 ---
 
@@ -32,6 +32,8 @@ Generated layout:
 releases/windows/1.0.0/2026-10-08_18-30-00-000000_UZT/
   BioGuard_Setup_v1.0.0.exe
   manifest.json
+  SHA256SUMS.txt
+  README.md
 ```
 
 Linux and macOS use the same layout under their own directories when their
@@ -50,7 +52,8 @@ Setup and archives its installer with this script. The uploaded Actions artifact
 preserves the OS/version/timestamp folders. After a successful build the workflow
 also publishes the installer and manifest to GitHub Releases with an OS/version/
 timestamp tag and a pre-release label. Assets upload to a draft first; publication
-occurs only after every upload succeeds. Git tracks the structure, scripts and
-version files; generated packages are ignored locally. Actions copies expire
+occurs only after every upload succeeds. After publication the workflow commits
+the OS/version/timestamp folder, installer, manifest and SHA256SUMS.txt to Git
+with `[skip ci]` so the archive commit does not start another build. Actions copies expire
 after 30 days. Releases assets remain until explicitly removed. Web integration
 is separate.

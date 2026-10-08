@@ -22,6 +22,10 @@ Until the user explicitly authorizes the production release, every OS agent
   and exact download link to the catalog; retain older published entries.
 - Never show a download as available before its package has actually been published.
 - Placeholder versions and unreleased builds must be clearly identified.
+- Actual published packages belong in the tracked `releases/<os>/<version>/<timestamp>/`
+  folder with EXE/package, `manifest.json`, `SHA256SUMS.txt`, and download README.
+- Do not ignore version archive folders or store packages only as temporary Actions
+  artifacts. Publish the package and separate checksum file to GitHub Releases too.
 
 ## Keep the approved platform layout
 

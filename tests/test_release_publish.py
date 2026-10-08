@@ -26,7 +26,7 @@ class ReleasePublishingTests(unittest.TestCase):
             self.assertTrue(plan['draft'])
             self.assertTrue(plan['prerelease'])
             self.assertEqual(plan['target_commitish'], 'a' * 40)
-            self.assertEqual([file.name for file in files], ['setup.exe', 'manifest.json'])
+            self.assertEqual([file.name for file in files], ['setup.exe', 'manifest.json', 'SHA256SUMS.txt'])
             (folder / 'setup.exe').write_bytes(b'modified')
             with patch('builders.publish_release._api') as api:
                 with self.assertRaises(ValueError):
@@ -53,7 +53,7 @@ class ReleasePublishingTests(unittest.TestCase):
             with patch('builders.publish_release._api', side_effect=api), \
                  patch('builders.publish_release._upload', side_effect=lambda *args: order.append('upload')):
                 publish(folder, 'owner/repo', 'test-token')
-            self.assertEqual(order, ['POST', 'upload', 'upload', 'PATCH'])
+            self.assertEqual(order, ['POST', 'upload', 'upload', 'upload', 'PATCH'])
 
 
 if __name__ == '__main__':

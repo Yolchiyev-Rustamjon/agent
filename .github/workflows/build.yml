@@ -14,6 +14,8 @@ jobs:
     steps:
     - name: Kodni yuklab olish
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
 
     - name: Python 3.11 o'rnatish
       uses: actions/setup-python@v5
@@ -78,4 +80,19 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         python builders/publish_release.py --folder "$env:AGENT_RELEASE_FOLDER"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Versiya papkasini Git repositoryga saqlash
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add -- "$env:AGENT_RELEASE_FOLDER"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        git commit -m "Archive Windows v$env:AGENT_VERSION package [skip ci]"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        git fetch origin "${{ github.ref_name }}"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        git rebase "origin/${{ github.ref_name }}"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        git push origin "HEAD:${{ github.ref_name }}"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
