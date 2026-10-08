@@ -65,17 +65,19 @@ Root: HKLM; Subkey: "SOFTWARE\AD BioGuard"; \
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-activation"; \
-  StatusMsg: "Org token orqali aktivatsiya..."; Flags: skipifsilent runascurrentuser
+  StatusMsg: "Org token orqali aktivatsiya..."; Flags: skipifsilent runasoriginaluser
 Filename: "{app}\{#MyAppExeName}"; \
   Description: "AD BioGuard ni hozir ishga tushirish"; \
-  Flags: nowait postinstall skipifsilent runascurrentuser
+  Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
 Filename: "taskkill"; Parameters: "/f /im {#MyAppExeName}"; Flags: runhidden
 
 [Code]
 
-// Provisioning runs after copying files, before optional normal agent launch.
+// runasoriginaluser preserves the original desktop identity through UAC.
+// Start Setup from the unelevated desktop; already elevated Setup cannot recover
+// the original user. In that case defer enrollment and launch from the desktop.
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin

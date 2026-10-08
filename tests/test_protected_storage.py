@@ -62,3 +62,18 @@ class ProtectedStorageTests(unittest.TestCase):
         Path(storage.KEY_FILE).write_bytes(b'plaintext')
         with patch.object(storage,'_dpapi_decrypt',return_value=None):
             self.assertIsNone(storage._load_private_key_bytes())
+
+@unittest.skipUnless(__import__('sys').platform=='win32','Requires native Windows DPAPI')
+class NativeProtectedStorageTests(unittest.TestCase):
+    setUp = ProtectedStorageTests.setUp
+    def test_real_dpapi_bundle_roundtrip_and_corruption_fail_closed(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
+        pem=key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()).decode()
+        storage.save_cert({'cert_id':'synthetic-native','pc_id':'synthetic-pc'},pem)
+        self.assertEqual(storage.load_cert()['cert_id'],'synthetic-native')
+        self.assertEqual(storage._load_private_key_bytes(),pem.encode())
+        self.assertFalse(Path(storage.KEY_FILE).exists())
+        path=Path(storage._bundle_path());data=bytearray(path.read_bytes());data[-1]^=1;path.write_bytes(data)
+        self.assertIsNone(storage.load_cert());self.assertIsNone(storage._load_private_key_bytes())

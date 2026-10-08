@@ -35,7 +35,7 @@ sc.exe qfailure BioGuardAuthority
 & 'C:\Program Files\BioGuardAuthority\BioGuardService.exe' status
 ```
 
-Expected: manual start, `NT AUTHORITY\LocalService`, unrestricted service SID;
+Expected: automatic start, `NT AUTHORITY\LocalService`, unrestricted service SID;
 SYSTEM and administrators retain administration, interactive users receive only
 QUERY_STATUS. Protected installation ACLs allow SYSTEM/admin full access and
 the service SID read/execute. Two failure restarts use 5s then 30s delays, followed
@@ -81,7 +81,7 @@ Also test these outcomes manually in the VM:
 5. Kill the GUI: authority still reports MFA_PENDING. Record that desktop exposure
    remains possible until the separate native enforcement deliverable exists.
 6. Crash the service from the admin account: inspect SCM restart delays; pending
-   state is fresh. Reboot: manual-start service stays stopped until explicitly
+   state is fresh. Reboot: automatic-start service should start without being explicitly
    started. Neither result establishes OS access denial.
 7. Run the current pre-release GUI: SIMULATE and EXIT stay visible and working.
    This foundation does not supervise or restart the GUI after intentional EXIT.
@@ -155,3 +155,9 @@ For upgrade, installation/cancel, removal and rollback preserve a snapshot and
 separate administrator console. The service remains only MFA_PENDING: native
 login/unlock/password/biometric/filter/offline/RDP/recovery requirements are
 outstanding; do not install a placeholder provider to pretend they are covered.
+
+Desktop installer identity: start Setup from the unelevated target user desktop.
+The activation and optional launch use Inno `runasoriginaluser`, including UAC
+over-the-shoulder elevation. If Setup was already elevated, uncheck immediate
+launch and enroll later from the intended desktop user. Validate this on a VM;
+Linux regression tests cannot establish the actual UAC identity transition.

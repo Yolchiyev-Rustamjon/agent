@@ -23,14 +23,14 @@ class InstallerCancellationTests(unittest.TestCase):
     def test_native_cancel_and_optional_agent_launch_are_preserved(self):
         code = source_code()
         self.assertIn('AllowCancelDuringInstall=yes', code)
-        self.assertIn('nowait postinstall skipifsilent runascurrentuser', code)
+        self.assertIn('nowait postinstall skipifsilent runasoriginaluser', code)
         self.assertNotIn('CancelButtonClick', code)
 
     def test_provisioning_precedes_optional_agent_launch_and_has_no_secret_arguments(self):
         code = source_code()
         self.assertLess(code.index('Parameters: "--installer-activation"'),
                         code.index('Description: "AD BioGuard ni hozir ishga tushirish"'))
-        self.assertIn('Flags: skipifsilent runascurrentuser', code)
+        self.assertIn('Flags: skipifsilent runasoriginaluser', code)
 
 
 if __name__ == '__main__':
