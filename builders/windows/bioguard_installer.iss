@@ -64,6 +64,8 @@ Root: HKLM; Subkey: "SOFTWARE\AD BioGuard"; \
   ValueData: "{app}"; Flags: uninsdeletekey
 
 [Run]
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-activation"; \
+  StatusMsg: "Org token orqali aktivatsiya..."; Flags: skipifsilent runascurrentuser
 Filename: "{app}\{#MyAppExeName}"; \
   Description: "AD BioGuard ni hozir ishga tushirish"; \
   Flags: nowait postinstall skipifsilent runascurrentuser
@@ -73,7 +75,7 @@ Filename: "taskkill"; Parameters: "/f /im {#MyAppExeName}"; Flags: runhidden
 
 [Code]
 
-// Installation copies files only. Enrollment and MFA belong to the running agent.
+// Provisioning runs after copying files, before optional normal agent launch.
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin

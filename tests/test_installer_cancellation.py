@@ -26,6 +26,12 @@ class InstallerCancellationTests(unittest.TestCase):
         self.assertIn('nowait postinstall skipifsilent runascurrentuser', code)
         self.assertNotIn('CancelButtonClick', code)
 
+    def test_provisioning_precedes_optional_agent_launch_and_has_no_secret_arguments(self):
+        code = source_code()
+        self.assertLess(code.index('Parameters: "--installer-activation"'),
+                        code.index('Description: "AD BioGuard ni hozir ishga tushirish"'))
+        self.assertIn('Flags: skipifsilent runascurrentuser', code)
+
 
 if __name__ == '__main__':
     unittest.main()

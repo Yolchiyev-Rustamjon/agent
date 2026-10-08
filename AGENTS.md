@@ -29,9 +29,11 @@ Until the user explicitly authorizes the production release, every OS agent
 
 ## Keep the approved platform layout
 
-- The installer copies agent files and supports native Cancel/X. Do not block
-  installation with backend enrollment, activation, or biometric-session requests.
-  The running agent handles registration/authentication separately.
+- The installer supports native Cancel/X and asks for the org token during
+  installation, before normal agent launch. Provision keys and certificates in
+  the same user context as the agent. Never pass tokens in command arguments,
+  logs or plaintext temporary files. Keep enrollment checks and biometric
+  sessions out of the file-copy stage. Activation must allow cancellation/retry.
 
 - OS integration belongs in `platform_adapters/<os>/`, shared UI orchestration
   in `app/`, and shared services in `services/`.
