@@ -1,19 +1,4 @@
-"""
-core/cert.py — PC Sertifikat boshqaruvi (doc 10-bo'lim)
-
-Oqim:
-  O'rnatish:
-    1. RSA keypair yaratiladi
-    2. Public key + activation_code + device_uuid + windows_license → server
-    3. Server → unique PC sertifikat qaytaradi
-    4. Sertifikat + private key saqlanadi:
-         - TPM mavjud bo'lsa → Windows DPAPI (CryptProtectData) orqali shifrlangan
-         - TPM yo'q bo'lsa  → APPDATA ga oddiy fayl (chmod 600)
-
-  Har so'rovda:
-    - Timestamp + pc_id → RSA PKCS1v15 bilan imzolanadi
-    - Server imzoni public key orqali tekshiradi (replay attack himoyasi)
-"""
+"""User-bound protected device credentials; no plaintext fallback or TPM claims."""
 
 import hmac
 import hashlib

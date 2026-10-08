@@ -36,7 +36,7 @@ class PlatformLayoutTests(unittest.TestCase):
         paths = importlib.import_module("app.paths")
         self.assertTrue((paths.application_root() / "ui" / "index.html").is_file())
 
-    def test_legacy_certificate_storage_preserves_existing_file_format(self):
+    def test_protected_certificate_storage_roundtrip(self):
         storage = importlib.import_module("storage.legacy_windows_cert")
         with tempfile.TemporaryDirectory() as root:
             with (
@@ -44,7 +44,8 @@ class PlatformLayoutTests(unittest.TestCase):
                 patch.object(storage, "CERT_FILE", str(Path(root) / "cert.json")),
                 patch.object(storage, "KEY_FILE", str(Path(root) / "private.pem")),
                 patch.object(storage, "KEY_FILE_ENC", str(Path(root) / "private.pem.dpapi")),
-                patch.object(storage, "_dpapi_encrypt", return_value=None),
+                patch.object(storage, "_dpapi_encrypt", side_effect=lambda b: b"protected:"+b),
+                patch.object(storage, "_dpapi_decrypt", side_effect=lambda b: b.removeprefix(b"protected:")),
             ):
                 storage.save_cert({"cert_id": "test-cert", "pc_id": "unchanged"}, "test-key")
                 self.assertEqual(storage.load_cert(), {"cert_id": "test-cert", "pc_id": "unchanged"})
@@ -77,7 +78,7 @@ class PlatformLayoutTests(unittest.TestCase):
                 path = str(Path(root) / "cert.json")
                 Path(path).write_text('{"cert_id":"existing-cert"}')
                 with patch.object(module, "CERT_FILE", path):
-                    self.assertEqual(module.load_cert(), {"cert_id": "existing-cert"})
+                    self.assertIsNone(module.load_cert())  # A certificate without a protected key is not activation.
 
     def test_frozen_assets_resolve_from_bundle(self):
         paths = importlib.import_module("app.paths")
