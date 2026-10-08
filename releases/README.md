@@ -41,8 +41,10 @@ python builders/archive_package.py --os windows --file installer_output/BioGuard
 
 The Windows GitHub build reads `releases/windows/VERSION`, passes it into Inno
 Setup and archives its installer with this script. The uploaded Actions artifact
-preserves the OS/version/timestamp folders. No build is committed or published by
-the workflow; Git tracks this structure, scripts and version files. Generated
-packages are ignored locally. Current Actions retention is 30 days; this is not
-permanent distribution storage. Web integration and permanent hosting are outside
-this change.
+preserves the OS/version/timestamp folders. After a successful build the workflow
+also publishes the installer and manifest to GitHub Releases with an OS/version/
+timestamp tag and a pre-release label. Assets upload to a draft first; publication
+occurs only after every upload succeeds. Git tracks the structure, scripts and
+version files; generated packages are ignored locally. Actions copies expire
+after 30 days. Releases assets remain until explicitly removed. Web integration
+is separate.

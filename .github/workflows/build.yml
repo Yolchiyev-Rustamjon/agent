@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
     - name: Kodni yuklab olish
@@ -58,9 +60,10 @@ jobs:
     - name: OS va versiya bo'yicha arxivlash
       run: |
         $agentVersion = (Get-Content releases/windows/VERSION -Raw).Trim()
-        python builders/archive_package.py --os windows --file "installer_output/BioGuard_Setup_v$agentVersion.exe"
+        $agentReleaseFolder = python builders/archive_package.py --os windows --file "installer_output/BioGuard_Setup_v$agentVersion.exe"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         "AGENT_VERSION=$agentVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        "AGENT_RELEASE_FOLDER=$agentReleaseFolder" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
     - name: Tayyor faylni yuklash
       uses: actions/upload-artifact@v4
@@ -69,3 +72,10 @@ jobs:
         path: releases/windows/*/
         if-no-files-found: error
         retention-days: 30
+
+    - name: GitHub Releases ga installer chiqarish
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python builders/publish_release.py --folder "$env:AGENT_RELEASE_FOLDER"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
