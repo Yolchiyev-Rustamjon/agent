@@ -21,8 +21,8 @@ def _dpapi_encrypt(data: bytes) -> bytes | None:
         crypt = ctypes.windll.crypt32
         class DATA_BLOB(ctypes.Structure):
             _fields_ = [("cbData", ctypes.wintypes.DWORD),
-                        ("pbData", ctypes.POINTER(ctypes.c_byte))]
-        buf = (ctypes.c_byte * len(data))(*data)
+                        ("pbData", ctypes.POINTER(ctypes.c_ubyte))]
+        buf = (ctypes.c_ubyte * len(data))(*data)
         inp = DATA_BLOB(len(data), buf)
         out = DATA_BLOB()
         # CRYPTPROTECT_LOCAL_MACHINE=0 → faqat shu user ochib o'qiy oladi
@@ -42,8 +42,8 @@ def _dpapi_decrypt(data: bytes) -> bytes | None:
         crypt = ctypes.windll.crypt32
         class DATA_BLOB(ctypes.Structure):
             _fields_ = [("cbData", ctypes.wintypes.DWORD),
-                        ("pbData", ctypes.POINTER(ctypes.c_byte))]
-        buf = (ctypes.c_byte * len(data))(*data)
+                        ("pbData", ctypes.POINTER(ctypes.c_ubyte))]
+        buf = (ctypes.c_ubyte * len(data))(*data)
         inp = DATA_BLOB(len(data), buf)
         out = DATA_BLOB()
         if crypt.CryptUnprotectData(ctypes.byref(inp), None, None, None, None, 0,

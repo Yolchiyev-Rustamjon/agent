@@ -77,3 +77,21 @@ class NativeProtectedStorageTests(unittest.TestCase):
         self.assertFalse(Path(storage.KEY_FILE).exists())
         path=Path(storage._bundle_path());data=bytearray(path.read_bytes());data[-1]^=1;path.write_bytes(data)
         self.assertIsNone(storage.load_cert());self.assertIsNone(storage._load_private_key_bytes())
+
+class DpapiByteMarshallingTests(unittest.TestCase):
+    def test_native_blob_preserves_high_bit_bytes(self):
+        import ctypes
+        from types import SimpleNamespace
+        buffers=[]
+        def transform(inp,*args):
+            source=inp._obj
+            raw=ctypes.string_at(source.pbData,source.cbData)
+            output=args[-1]._obj
+            buffer=ctypes.create_string_buffer(raw);buffers.append(buffer)
+            output.cbData=len(raw)
+            output.pbData=ctypes.cast(buffer,type(output.pbData))
+            return 1
+        native=SimpleNamespace(crypt32=SimpleNamespace(CryptProtectData=transform,CryptUnprotectData=transform),kernel32=SimpleNamespace(LocalFree=lambda _:None))
+        with patch.object(ctypes,'windll',native,create=True):
+            self.assertEqual(storage._dpapi_encrypt(b'\x00\x7f\x80\xff'),b'\x00\x7f\x80\xff')
+            self.assertEqual(storage._dpapi_decrypt(b'\x00\x7f\x80\xff'),b'\x00\x7f\x80\xff')
