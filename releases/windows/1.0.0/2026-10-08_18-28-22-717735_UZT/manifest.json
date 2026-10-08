@@ -1,0 +1,15 @@
+{
+  "os": "windows",
+  "version": "1.0.0",
+  "created_at": "2026-10-08T18:28:22.717735+05:00",
+  "timezone": "Asia/Tashkent",
+  "commit": "4ce1ec8025e26d58b7568d8f708997539daa3e6b",
+  "prerelease": true,
+  "files": [
+    {
+      "name": "BioGuard_Setup_v1.0.0.exe",
+      "size": 59026368,
+      "sha256": "e9032e092cc143a3a1d02b40edeeae2213cae5269f964ba8679be61133b63dff"
+    }
+  ]
+}
