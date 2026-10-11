@@ -29,8 +29,13 @@ Until the user explicitly authorizes the production release, every OS agent
 
 ## Keep the approved platform layout
 
-- The installer supports native Cancel/X and asks for the org token during
-  installation, before normal agent launch. Provision keys and certificates in
+- The installer must ask for the org token at the beginning, before copying any
+  agent files. Allow paste. Validate activation before proceeding with installation;
+  on failure allow retry and working native Cancel/X. If the PC is already
+  activated, show its activation state explicitly on that page instead of silently
+  skipping it. This is a user requirement; the current post-copy activation helper
+  does not satisfy it and must be moved to the pre-copy flow.
+- Provision keys and certificates in
   the same user context as the agent. Never pass tokens in command arguments,
   logs or plaintext temporary files. Keep enrollment checks and biometric
   sessions out of the file-copy stage. Activation must allow cancellation/retry.

@@ -1,0 +1,5 @@
+[2026-10-08T14:23:46.310849600+00:00] startup: base_url=https://chatgpt.com/backend-api path_style=wham
+[2026-10-08T14:23:59.386638100+00:00] startup: base_url=https://chatgpt.com/backend-api path_style=wham
+[2026-10-08T14:23:59.387179100+00:00] auth: mode=ChatGPT account_id=bf4855fb-32b4-4681-b625-d18f3c61a673
+[2026-10-08T14:23:59.387620+00:00] auth: set ChatGPT-Account-Id header: bf4855fb-32b4-4681-b625-d18f3c61a673
+[2026-10-08T14:24:00.156920900+00:00] http.list_tasks: env=<all> limit=5 cursor_in=<none> cursor_out=<none> items=5
