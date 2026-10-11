@@ -76,6 +76,20 @@ class FakePlatformAdapter:
 
 
 class WindowsOrchestrationTests(unittest.TestCase):
+    def test_personal_session_uses_returned_owner_for_all_biometric_contexts(self):
+        module = load_windows_api_module()
+        class PersonalClient(FakeApiClient):
+            def start_session(self, username, device_id):
+                return {'session_id': 'personal-session', 'username': 'personal-owner'}
+        manager = RecordingAuthenticationManager()
+        api = module.BioGuardAPI(RecordingWindow(), api_client=PersonalClient(),
+            authentication_manager=manager, platform_adapter=FakePlatformAdapter())
+        with patch.object(module.threading, 'Thread', ImmediateThread), patch.object(api, 'start_internet_monitor'):
+            api.start_session()
+            api.capture_face('fixture')
+        self.assertEqual(manager.calls[0][0].user_id, 'personal-owner')
+        self.assertEqual(api._remote_context('fingerprint').user_id, 'personal-owner')
+
     def test_session_enrollment_conflict_explains_pending_registration(self):
         module = load_windows_api_module()
         class EnrollmentPendingClient(FakeApiClient):

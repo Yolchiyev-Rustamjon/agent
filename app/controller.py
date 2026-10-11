@@ -49,6 +49,7 @@ class BioGuardAPI:
         ])
         self._platform = platform_adapter or get_platform_adapter()
         self._session_id    = None
+        self._username = USERNAME
         self._face_polling  = False   # FIX: alohida flag (yuz uchun)
         self._finger_polling = False  # FIX: alohida flag (barmoq izi uchun)
         self._polling       = False   # umumiy (eski kodni buzmaslik uchun)
@@ -62,7 +63,7 @@ class BioGuardAPI:
     def get_config(self) -> str:
         from core.offline import has_personal_offline
         return json.dumps({
-            "username":             USERNAME,
+            "username":             self._username,
             "pc_id":                DEVICE_UUID,
             "camera_ok":            check_camera(),
             "dev_mode":             DEV_MODE,
@@ -89,6 +90,10 @@ class BioGuardAPI:
                 return
             try:
                 data = self._api_client.start_session(USERNAME, DEVICE_UUID)
+                username = data.get('username', USERNAME)
+                if not isinstance(username, str) or not username.strip():
+                    raise ValueError('Backend session username required')
+                self._username = username
                 self._session_id = data.get("session_id", "")
                 self._unlock_scheduled = False
                 if "timeout" in data:
@@ -124,7 +129,7 @@ class BioGuardAPI:
                 self._js("App.setStatus('verifying', 'Analyzing face...')")
                 result = self._authentication.authenticate(
                     AuthContext(
-                        user_id=USERNAME,
+                        user_id=self._username,
                         device_id=DEVICE_UUID,
                         session_id=self._session_id,
                         metadata={"image": image_b64},
@@ -217,7 +222,7 @@ class BioGuardAPI:
 
     def _remote_context(self, approval_type: str) -> AuthContext:
         return AuthContext(
-            user_id=USERNAME,
+            user_id=self._username,
             device_id=DEVICE_UUID,
             session_id=self._session_id,
             metadata={"approval_type": approval_type},

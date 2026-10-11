@@ -41,3 +41,14 @@
   occurs once when activation page opens, with WizardDirValue; file-copy gate
   also rejects directory drift. Agent 138 tests OK (2 VM-only skipped), Inno
   6.7.3 compilation OK with placeholder binaries. Published EXE is unchanged.
+- Follow-up session 403: same hardware UUID exists in company and personal
+  workspaces; Windows username User differs from personal owner t. Added signed
+  certificate-scoped personal owner resolution without deleting live records or
+  changing company authentication. Original request bytes are verified before
+  resolving handler identity; sessions for other personal users are denied.
+  Agent stores returned canonical username for face and remote approval contexts.
+  RED reproduced 403 with Windows username and wrong-user selection; agent
+  context test reproduced Windows User instead of owner. Agent 139 tests OK,
+  2 VM-only skipped; backend scoped regression suite 49 tests OK. No schema
+  migration or package publication needed for the
+  backend compatibility fix; installed EXE remains unchanged.

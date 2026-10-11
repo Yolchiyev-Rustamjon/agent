@@ -20,6 +20,14 @@
   See [Windows lifecycle details](windows-installer-cancellation.md).
 
 ## Windows boundary
+
+Personal agent requests resolve the biometric username from the active owner of
+the signed certificate's personal workspace. The Windows account name does not
+select another user. Company workspaces retain their username checks; duplicate
+hardware UUIDs in other workspaces do not redirect requests. Revoked certificates
+and inactive owners/users remain denied. Session responses carry the canonical
+username used by the agent's face and remote approval contexts.
+
 Existing LocalService/session IPC is a foundation, not desktop/login enforcement.
 It exposes only status/begin/cancel, authenticates token SID/session after each
 message and rejects unlock. User/PID claims never substitute for impersonation.
