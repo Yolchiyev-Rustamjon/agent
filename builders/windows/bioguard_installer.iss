@@ -64,6 +64,7 @@ Root: HKLM; Subkey: "SOFTWARE\AD BioGuard"; \
   ValueType: string; ValueName: "InstallPath"; \
   ValueData: "{app}"
 Root: HKLM; Subkey: "SOFTWARE\AD BioGuard"; ValueType: string; ValueName: "TargetUserSID"; ValueData: "{code:GetTargetUserSID}"
+Root: HKLM; Subkey: "SOFTWARE\AD BioGuard"; ValueType: string; ValueName: "RecoveryGeneration"; ValueData: "{code:GetRecoveryGeneration}"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; \
@@ -123,6 +124,11 @@ function GetTargetUserSID(Param: String): String;
 begin
   if TargetUserSID = '' then RaiseException('Target desktop identity unavailable.');
   Result := TargetUserSID;
+end;
+
+function GetRecoveryGeneration(Param: String): String;
+begin
+  Result := PipeName;
 end;
 
 function FieldAt(Value: String; Index: Integer): String;
@@ -326,6 +332,15 @@ begin
   if CompareText(WizardDirValue, BrokerInstallPath) <> 0 then Result := 'Installation directory changed after activation. Restart Setup.';
 end;
 
+procedure CurStepChanged(CurStep: TSetupStep);
+var ExitCode: Integer;
+begin
+  if CurStep = ssPostInstall then begin
+    if not Exec(ExpandConstant('{app}\BioGuardLifecycle.exe'), '--prepare-native-recovery --refresh-native-recovery --target-sid ' + TargetUserSID + ' --install-path "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then
+      MsgBox('Recovery nusxasi tayyorlanmadi. Setup yopilgach helperni --prepare-native-recovery bilan administrator sifatida ishga tushiring.', mbError, MB_OK);
+  end;
+end;
+
 procedure StopBroker;
 begin
   Closing := True;
@@ -408,7 +423,7 @@ var ExitCode: Integer;
 begin
   if CurUninstallStep = usUninstall then begin
     if not BrokerCommand('resume', '') or not AwaitBroker('approved') then RaiseException('Online removal permission unavailable. Files retained.');
-    if not Exec(ExpectedHelper, '--prepare-native-recovery --target-sid ' + TargetUserSID + ' --install-path "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then RaiseException('Cannot preserve native recovery. Files retained.');
+    if not Exec(ExpectedHelper, '--check-native-recovery --target-sid ' + TargetUserSID + ' --install-path "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then RaiseException('Recovery snapshot unavailable. Close uninstall and prepare recovery before retrying. Files retained.');
     if not Exec(ExpectedHelper, '--stop-agent --install-path "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then RaiseException('Cannot stop this installation safely. Files retained.');
   end;
   if CurUninstallStep = usPostUninstall then begin

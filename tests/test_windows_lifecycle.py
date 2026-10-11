@@ -15,8 +15,48 @@ except ImportError:
     NATIVE = False
 
 
+def current_sid_fixture():
+    from platform_adapters.windows.lifecycle import current_sid
+    return current_sid()
+
+
 @unittest.skipUnless(NATIVE, 'Windows and pywin32 required')
 class WindowsLifecycleTests(unittest.TestCase):
+    def test_prepared_recovery_does_not_read_exclusively_locked_uninstall_log(self):
+        from platform_adapters.windows.lifecycle import prepare_native_recovery
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            install = base / 'install'
+            install.mkdir()
+            (install / 'unins000.exe').write_bytes(b'fixture-exe')
+            data = install / 'unins000.dat'
+            data.write_bytes(b'fixture-dat')
+            helper = base / 'fixture-helper.exe'
+            helper.write_bytes(b'fixture-helper')
+            with patch.dict(os.environ, ProgramData=str(base)), patch(
+                    'platform_adapters.windows.lifecycle.validate_install_path', return_value=install), patch(
+                    'platform_adapters.windows.lifecycle.is_elevated', return_value=True), patch(
+                    'platform_adapters.windows.lifecycle.native_recovery_generation', return_value='fixture', create=True), patch(
+                    'platform_adapters.windows.lifecycle.store_native_recovery_generation', create=True), patch(
+                    'win32security.SetFileSecurity'), patch('sys.executable', str(helper)):
+                prepare_native_recovery(str(install), current_sid_fixture())
+                handle = win32file.CreateFile(str(data), win32con.GENERIC_READ | win32con.GENERIC_WRITE,
+                    0, None, win32con.OPEN_EXISTING, 0, None)
+                try:
+                    with self.assertRaises(PermissionError):
+                        data.read_bytes()
+                    prepare_native_recovery(str(install), current_sid_fixture())
+                    from platform_adapters.windows.lifecycle import check_native_recovery
+                    with patch('platform_adapters.windows.lifecycle.native_recovery_generation', return_value='new-install'):
+                        with self.assertRaises(OSError):
+                            check_native_recovery(str(install), current_sid_fixture())
+                    archive = base / 'AD BioGuard' / 'native-removal' / 'unins000.dat'
+                    archive.write_bytes(b'tampered')
+                    with self.assertRaises(OSError):
+                        check_native_recovery(str(install), current_sid_fixture())
+                finally:
+                    handle.Close()
+
     def test_cleanup_removes_prepared_activation_key_journal(self):
         from platform_adapters.windows.lifecycle import cleanup_user_credentials
         with tempfile.TemporaryDirectory() as directory:

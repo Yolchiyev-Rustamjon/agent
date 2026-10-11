@@ -5,6 +5,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class InstallerRemovalTests(unittest.TestCase):
+    def test_recovery_snapshot_is_prepared_after_installation(self):
+        source = (ROOT / 'builders/windows/bioguard_installer.iss').read_text(encoding='utf-8')
+        self.assertIn('procedure CurStepChanged', source)
+        install = source.split('procedure CurStepChanged', 1)[1].split('procedure StopBroker', 1)[0]
+        self.assertIn('ssPostInstall', install)
+        self.assertIn('--prepare-native-recovery', install)
+        self.assertIn('RecoveryGeneration', source)
+
     def test_async_ready_verification_survives_state_polling(self):
         source = (ROOT / 'builders/windows/bioguard_installer.iss').read_text(encoding='utf-8')
         self.assertIn("if Command = 'verify' then VerificationInFlight := True", source)

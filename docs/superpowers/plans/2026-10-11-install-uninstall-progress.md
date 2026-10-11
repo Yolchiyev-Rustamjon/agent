@@ -52,3 +52,25 @@
   2 VM-only skipped; backend scoped regression suite 49 tests OK. No schema
   migration or package publication needed for the
   backend compatibility fix; installed EXE remains unchanged.
+- Removal issuance follow-up: actual DB had 0005 marked applied but no
+  certificate_generation column because the early migration was edited after
+  application. Reproduced SQLite no-such-column. Restored original 0005 and added
+  conditional, state-consistent 0006 for original/already-expanded schemas.
+  Fresh DB removal/personal regression suite: 31 tests OK; migration consistency
+  check: no changes. Verified SQLite backup before repair command. Live migration
+  command found 0006 already applied (concurrent external change); actual column
+  exists, code records exist, and target personal device 12 is now removal_pending.
+  No new verification code issued against that pending operation; no PC data
+  deleted. Recovery must resume the existing operation rather than issue again.
+- Native uninstall follow-up: Inno opens DAT exclusively before script callbacks;
+  usUninstall copy2 cannot work. Reproduced WinError 32 using a real exclusive
+  Windows handle. Snapshot preparation now runs at ssPostInstall, writes an
+  admin-protected generation/SID/path/hash manifest and refreshes on each install.
+  Uninstall checks the existing snapshot without touching source DAT. Stale or
+  tampered snapshots fail closed. Legacy prepare calls reuse a verified snapshot.
+  Added guarded PowerShell recovery for currently installed older helpers: close
+  failed uninstaller, prepare snapshot, run disposable native copy, resume online.
+  Agent 141 tests OK (2 VM-only skipped); Inno compilation passed with placeholder
+  binaries. Installed EXE and actual removal were not changed/executed by tests.
+  Migration compatibility tests: 2 OK. Recovery script PowerShell parser OK;
+  script has not been executed against the live installation.

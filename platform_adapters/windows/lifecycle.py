@@ -121,7 +121,69 @@ def cleanup_user_credentials(install_path):
             shutil.rmtree(directory)
 
 
-def prepare_native_recovery(install_path, target_sid):
+def native_recovery_generation():
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\AD BioGuard', 0,
+                winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            return winreg.QueryValueEx(key, 'RecoveryGeneration')[0]
+    except FileNotFoundError:
+        return None
+
+
+def store_native_recovery_generation(generation):
+    import winreg
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\AD BioGuard', 0,
+            winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY) as key:
+        winreg.SetValueEx(key, 'RecoveryGeneration', 0, winreg.REG_SZ, generation)
+
+
+def recovery_file_digest(path):
+    import hashlib
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def native_recovery_matches(folder, root, target_sid, generation):
+    import re
+    if not generation:
+        return False
+    try:
+        for directory in (folder.parent, folder):
+            if directory.is_symlink() or directory.stat().st_file_attributes & 0x400:
+                return False
+        manifest = folder / 'recovery.json'
+        if manifest.is_symlink() or manifest.stat().st_file_attributes & 0x400 or manifest.stat().st_size > 65536:
+            return False
+        data = json.loads(manifest.read_text(encoding='utf-8'))
+        if (data.get('generation') != generation or data.get('target_sid') != target_sid
+                or data.get('install_path') != str(root)):
+            return False
+        files = data.get('files', {})
+        if 'BioGuardLifecycle.exe' not in files:
+            return False
+        if not any(name.endswith('.exe') and name.startswith('unins')
+                and name[:-4] + '.dat' in files for name in files):
+            return False
+        for name, digest in files.items():
+            if name != 'BioGuardLifecycle.exe' and not re.fullmatch(r'unins[0-9]+\.(exe|dat|msg)', name):
+                return False
+            item = folder / name
+            if item.is_symlink() or item.stat().st_file_attributes & 0x400 or recovery_file_digest(item) != digest:
+                return False
+        return True
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def check_native_recovery(install_path, target_sid):
+    root = validate_install_path(install_path)
+    folder = Path(os.environ['ProgramData']) / 'AD BioGuard' / 'native-removal'
+    if not native_recovery_matches(folder, root, target_sid, native_recovery_generation()):
+        raise OSError('Close the uninstaller and prepare native recovery before retrying')
+
+
+def prepare_native_recovery(install_path, target_sid, *, refresh=False):
     """Retain the native uninstall log and helper before Inno deletes app files."""
     import re
     import sys
@@ -138,6 +200,9 @@ def prepare_native_recovery(install_path, target_sid):
             f'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;{target_sid})',
             win32security.SDDL_REVISION_1)
         win32security.SetFileSecurity(str(parent), win32security.DACL_SECURITY_INFORMATION, descriptor)
+    generation = native_recovery_generation()
+    if not refresh and native_recovery_matches(folder, root, target_sid, generation):
+        return  # Inno holds the source DAT exclusively; use the verified snapshot.
     helper = folder / 'BioGuardLifecycle.exe'
     if Path(sys.executable).resolve() != helper.resolve():
         shutil.copy2(sys.executable, helper)
@@ -147,6 +212,20 @@ def prepare_native_recovery(install_path, target_sid):
             shutil.copy2(item, folder / item.name)
     if not list(folder.glob('unins*.exe')) or not list(folder.glob('unins*.dat')):
         raise OSError('Native uninstall recovery files unavailable')
+    import uuid
+    generation = generation or str(uuid.uuid4())
+    files = {item.name: recovery_file_digest(item) for item in folder.iterdir()
+        if item.is_file() and (item.name == 'BioGuardLifecycle.exe' or (
+            item.name.startswith('unins') and item.suffix.lower() in {'.exe', '.dat', '.msg'}))}
+    data = {'generation': generation, 'install_path': str(root), 'target_sid': target_sid, 'files': files}
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=folder, delete=False) as temporary:
+        json.dump(data, temporary)
+        temporary_path = temporary.name
+    os.replace(temporary_path, folder / 'recovery.json')
+    for name in [*files, 'recovery.json']:
+        win32security.SetFileSecurity(str(folder / name), win32security.DACL_SECURITY_INFORMATION, descriptor)
+    store_native_recovery_generation(generation)
+    check_native_recovery(install_path, target_sid)
 
 
 def retry_native_removal():

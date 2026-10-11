@@ -37,19 +37,24 @@ def main():
     parser.add_argument('--stop-agent', action='store_true')
     parser.add_argument('--cleanup-install-cache', action='store_true')
     parser.add_argument('--prepare-native-recovery', action='store_true')
+    parser.add_argument('--check-native-recovery', action='store_true')
+    parser.add_argument('--refresh-native-recovery', action='store_true')
     parser.add_argument('--retry-native-removal', action='store_true')
     args = parser.parse_args()
     if args.retry_native_removal:
         from platform_adapters.windows.lifecycle import retry_native_removal
         retry_native_removal()
         return 0
-    if args.stop_agent or args.cleanup_install_cache or args.prepare_native_recovery:
+    if args.stop_agent or args.cleanup_install_cache or args.prepare_native_recovery or args.check_native_recovery:
         from platform_adapters.windows.lifecycle import stop_installed_agent, cleanup_install_cache, is_elevated
         if not is_elevated():
             raise OSError('Elevated native uninstaller required')
-        if args.prepare_native_recovery:
+        if args.check_native_recovery:
+            from platform_adapters.windows.lifecycle import check_native_recovery
+            check_native_recovery(args.install_path, args.target_sid)
+        elif args.prepare_native_recovery:
             from platform_adapters.windows.lifecycle import prepare_native_recovery
-            prepare_native_recovery(args.install_path, args.target_sid)
+            prepare_native_recovery(args.install_path, args.target_sid, refresh=args.refresh_native_recovery)
         elif args.stop_agent:
             stop_installed_agent(args.install_path)
         else:
