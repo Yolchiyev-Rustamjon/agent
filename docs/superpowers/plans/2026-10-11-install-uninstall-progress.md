@@ -36,3 +36,8 @@
 - Ruling: no mixed backend commit, live DB migration, version bump, release catalog
   change or publication. Recovery executable masters are retained after success.
 - Documentation updated for implemented flow, deployment prerequisites and limits.
+- Follow-up startup error: InitializeWizard expanded {app} before directory
+  initialization. Reproducing source test failed before fix. Helper launch now
+  occurs once when activation page opens, with WizardDirValue; file-copy gate
+  also rejects directory drift. Agent 138 tests OK (2 VM-only skipped), Inno
+  6.7.3 compilation OK with placeholder binaries. Published EXE is unchanged.

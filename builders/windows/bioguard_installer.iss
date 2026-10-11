@@ -115,7 +115,8 @@ var
   PipeHandle: NativeInt;
   TimerID: UINT_PTR;
   PipeName, ExpectedHelper, BrokerState, OrganizationName, DeviceName, TargetUserSID, TargetUser: String;
-  Waiting, UninstallMode, Closing, Polling, InspectSent, VerifyDone, VerificationInFlight: Boolean;
+  Waiting, UninstallMode, Closing, Polling, InspectSent, VerifyDone, VerificationInFlight, InstallBrokerStarted: Boolean;
+  BrokerInstallPath: String;
   LastCommand, LastMessage: String;
 
 function GetTargetUserSID(Param: String): String;
@@ -267,7 +268,6 @@ begin
 end;
 
 procedure InitializeWizard;
-var ExitCode: Integer;
 begin
   PipeName := NewPipeName;
   ActivationPage := CreateInputQueryPage(wpWelcome, 'Aktivatsiya', 'Avval tashkilot tokenini tasdiqlang', 'Org tokenni kiriting yoki Ctrl+V bilan joylashtiring. Avvalgi aktivatsiya bo''lsa, uning holati ko''rsatiladi.');
@@ -285,13 +285,20 @@ begin
   ActivationStatus.Caption := 'Helper ishga tushmoqda. Setupni oddiy Windows foydalanuvchisi sifatida oching.';
   ExtractTemporaryFile('BioGuardLifecycle.exe');
   ExpectedHelper := ExpandConstant('{tmp}\BioGuardLifecycle.exe');
-  if not ExecAsOriginalUser(ExpectedHelper, '--broker install --pipe-name ' + PipeName + ' --parent-pid ' + IntToStr(GetCurrentProcessId) + ' --install-path "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewNoWait, ExitCode) then RaiseException('Cannot start original-user activation helper');
-  TimerID := SetTimer(0, 0, 250, CreateCallback(@PollBroker));
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
+var ExitCode: Integer;
 begin
-  if CurPageID = ActivationPage.ID then RefreshControls;
+  if CurPageID = ActivationPage.ID then begin
+    if not InstallBrokerStarted then begin
+      BrokerInstallPath := WizardDirValue;
+      if not ExecAsOriginalUser(ExpectedHelper, '--broker install --pipe-name ' + PipeName + ' --parent-pid ' + IntToStr(GetCurrentProcessId) + ' --install-path "' + BrokerInstallPath + '"', '', SW_HIDE, ewNoWait, ExitCode) then RaiseException('Cannot start original-user activation helper');
+      InstallBrokerStarted := True;
+      TimerID := SetTimer(0, 0, 250, CreateCallback(@PollBroker));
+    end;
+    RefreshControls;
+  end;
   if CurPageID = wpReady then begin
     VerifyDone := False;
     VerificationInFlight := False;
@@ -316,6 +323,7 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if (BrokerState <> 'ready') or not VerifyDone or (TargetUserSID = '') then Result := 'Aktivatsiya hali tasdiqlanmagan. Orqaga qayting va internet bilan qayta tekshiring.';
+  if CompareText(WizardDirValue, BrokerInstallPath) <> 0 then Result := 'Installation directory changed after activation. Restart Setup.';
 end;
 
 procedure StopBroker;
