@@ -12,7 +12,24 @@ def activation_status(token=None):
     from platform_adapters.windows.lifecycle import ProtectedSetup
     from core.activation import activate_org
     from core.cert import save_cert
-    enrollment = SetupEnrollment(DEVICE_UUID, ProtectedSetup(), get_default_client(), activate_org, save_cert)
+    from core.network.errors import BackendResponseError
+    client = get_default_client()
+    stale = False
+    if token and load_cert():
+        try:
+            result = client.post('/api/agent/install/status/', {'device_uuid': DEVICE_UUID})
+        except BackendResponseError as error:
+            if error.status_code not in {401, 403}:
+                raise
+            stale = True
+        else:
+            if result.get('state') != 'active' or result.get('device_uuid') != DEVICE_UUID:
+                raise ValueError('Current backend activation required')
+            return result
+    # Keep old credentials until a new signed bootstrap enrollment succeeds.
+    def activate(token, *, keypair):
+        return activate_org(token, force=stale, keypair=keypair)
+    enrollment = SetupEnrollment(DEVICE_UUID, ProtectedSetup(), client, activate, save_cert)
     if token:
         enrollment.activate(token)
     elif not load_cert():
