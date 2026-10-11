@@ -4,7 +4,7 @@
 
 | Operatsion tizim | Joriy versiya | Holati | Yuklab olish |
 | --- | --- | --- | --- |
-| Windows | [1.0.3](windows/VERSION) | Development / pre-release; no native login enforcement | [Download installer](https://github.com/Yolchiyev-Rustamjon/agent/releases/download/windows-v1.0.3-20261011-155453-656709/BioGuard_Setup_v1.0.3.exe) |
+| Windows | [1.0.3](windows/VERSION) | Development / pre-release; no native login enforcement | [Download installer](https://github.com/Yolchiyev-Rustamjon/agent/releases/download/windows-v1.0.3-20261011-161519-469171/BioGuard_Setup_v1.0.3.exe) |
 | Linux | [0.0.0](linux/VERSION) | Agent hali tayyor emas | Hali mavjud emas |
 | macOS | [0.0.0](macos/VERSION) | Agent hali tayyor emas | Hali mavjud emas |
 
@@ -18,6 +18,7 @@ GitHub Releases sahifasida mavjud paketlar Assets bo‘limidan yuklab olinadi.
 
 | OS | Versiya | Sana-vaqt (UZT) | Papka | Hash |
 | --- | --- | --- | --- | --- |
+| Windows | 1.0.3 | 2026-10-11T16:15:19.469171+05:00 | [EXE and manifest](windows/1.0.3/2026-10-11_16-15-19-469171_UZT/) | [SHA-256](windows/1.0.3/2026-10-11_16-15-19-469171_UZT/SHA256SUMS.txt) |
 | Windows | 1.0.3 | 2026-10-11T15:54:53.656709+05:00 | [EXE and manifest](windows/1.0.3/2026-10-11_15-54-53-656709_UZT/) | [SHA-256](windows/1.0.3/2026-10-11_15-54-53-656709_UZT/SHA256SUMS.txt) |
 | Windows | 1.0.3 | 2026-10-08T20:31:03.263761+05:00 | [EXE and manifest](windows/1.0.3/2026-10-08_20-31-03-263761_UZT/) | [SHA-256](windows/1.0.3/2026-10-08_20-31-03-263761_UZT/SHA256SUMS.txt) |
 | Windows | 1.0.2 | 2026-10-08 18:48:36 | [EXE va manifest](windows/1.0.2/2026-10-08_18-48-36-087876_UZT/) | [SHA-256](windows/1.0.2/2026-10-08_18-48-36-087876_UZT/SHA256SUMS.txt) |
