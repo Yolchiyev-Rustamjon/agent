@@ -52,7 +52,7 @@ exe = EXE(
     strip=False,
     upx=True,
     console=False,
-    uac_admin=True,
+    uac_admin=False,
     icon=str(PROJECT_ROOT / 'icon.ico'),
 )
 

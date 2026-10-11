@@ -159,7 +159,13 @@ Run from the project root after generating `icon.ico` and supplying
 
 ```powershell
 pyinstaller builders/windows/bioguard.spec --noconfirm
+pyinstaller builders/windows/bioguard-lifecycle.spec --noconfirm
 & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' builders/windows/bioguard_installer.iss
 ```
 
 All builder files live under `builders/`; root build entrypoints have been removed.
+
+Windows Setup validates the organization token before copying agent files.
+Removal requires an online, device-specific one-time admin/owner code.
+See [installation, removal and recovery](docs/windows-installer-cancellation.md)
+for deployment dependencies and remaining Windows VM checks.

@@ -1,0 +1,38 @@
+# Execution ledger — plan: 2026-10-11-install-uninstall.md
+
+- Written specification approved by user. User explicitly requests no additional design approvals; continue inline.
+- Task 1 -> Task 2: operation-specific RSA recovery key, persisted before begin; status/complete use certificate `removal:<operation UUID>`.
+- Task 2 -> Tasks 3/4: helper must preserve the interactive user's DPAPI identity; no secret arguments/files.
+- Ruling: preserve existing backend local work, and do not commit mixed pre-existing changes. Apply narrow edits with original-byte SHA256 checks. Cost if wrong: concurrent changes must be reconciled before copy.
+- Ruling: use current authorized checkouts rather than switching a heavily modified backend into a clean worktree that omits its personal-workspace features. Cost if wrong: final review must distinguish existing work from this feature.
+- Backend RED: 14 tests, 12 expected missing-route/policy failures; one user-factory error fixed after inspecting Users model; one cross-workspace denial already passed.
+- Backend changes applied through environment-approved copy to ../auth; live DB migrations not run.
+- Implemented Tasks 1–4: certificate-generation-bound code issuance, atomic begin,
+  retained audit/session revocation/allocation completion; shared recovery/setup
+  services; original-user DPAPI and process-verified native IPC; pre-copy activation;
+  native online removal and company/personal issuance UI.
+- Independent review found four Important issues. Fixed asynchronous verification
+  across polling; retained protected native recovery master/target identity until
+  acknowledgement; bound codes to certificate generation and locked issuance;
+  rejected historical RSA key reuse by canonical key bytes before token claim.
+- Review regression: async/source guards failed before fix; archived PKCS1 key
+  reactivation returned 200 before fix and now returns 409 without consuming token.
+  Added generation-change-at-claim, nonce replay and issuer-revocation checks.
+- Removed prepared activation-key journal during user credential cleanup.
+- Verification: agent 137 tests OK, 2 VM-only skipped including final delayed
+  verification regression; backend relevant 42 tests OK; frontend 11 tests OK,
+  Vite build OK; makemigrations --check --dry-run reports no changes.
+- Wider backend run: 75 tests, 13 failures in browser HTML/redirect expectations
+  against existing SPA routes. This task did not edit the browser route handlers;
+  do not claim that broader suite passes or rewrite unrelated frontend migration.
+- Inno 6.7.3 compilation passed with placeholder binaries; native non-installing
+  Inno/real Python pipe roundtrip passed. Full install/remove/cross-user UAC,
+  native cancellation and failure recovery remain disposable-VM acceptance work.
+- Final helper rebuild is blocked locally: PyInstaller 6.22.3 runw.exe disappeared,
+  then official cached-wheel reinstall failed Permission denied at that path.
+  Defender matching detections returned none; directory ACL grants User full
+  control. Cause of per-file denial remains unresolved; no protection bypass used.
+  Earlier helper build passed, but it predates final fixes and is not releasable.
+- Ruling: no mixed backend commit, live DB migration, version bump, release catalog
+  change or publication. Recovery executable masters are retained after success.
+- Documentation updated for implemented flow, deployment prerequisites and limits.

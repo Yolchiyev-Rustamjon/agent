@@ -55,6 +55,9 @@ jobs:
       run: |
         pyinstaller builders/windows/bioguard.spec --noconfirm
 
+    - name: Build standalone pre-copy activation and removal helper
+      run: python -m PyInstaller builders/windows/bioguard-lifecycle.spec --noconfirm
+
     - name: Inno Setup o'rnatish
       run: |
         choco install innosetup --no-progress -y

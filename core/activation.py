@@ -21,7 +21,7 @@ class ActivationError(Exception):
     pass
 
 
-def activate_org(activation_code: str, *, force: bool = False) -> dict:
+def activate_org(activation_code: str, *, force: bool = False, keypair=None) -> dict:
     """
     Org PC ni aktivatsiya qiladi.
     Activation Code — IT manager bergan kod, server qaysi orgga tegishli ekanini o'zi aniqlaydi.
@@ -32,7 +32,7 @@ def activate_org(activation_code: str, *, force: bool = False) -> dict:
     if not activation_code or not activation_code.strip():
         raise ActivationError("Activation Code kiritilishi shart")
 
-    public_pem, private_pem = generate_keypair()
+    public_pem, private_pem = keypair if keypair is not None else generate_keypair()
     from storage.legacy_windows_cert import validate_protection
     try:
         validate_protection(private_pem)

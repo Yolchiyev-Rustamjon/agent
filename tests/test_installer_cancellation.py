@@ -13,24 +13,28 @@ def source_code():
 
 
 class InstallerCancellationTests(unittest.TestCase):
-    def test_server_enrollment_cannot_block_file_installation(self):
+    def test_activation_page_and_gate_precede_file_copy(self):
         code = source_code()
-        for forbidden in ('/api/agent/check-pc/', '/api/agent/validate-code/',
-                          'WinHttpRequest', 'NextButtonClick', 'ActivationCodePage'):
-            with self.subTest(forbidden=forbidden):
-                self.assertNotIn(forbidden, code)
+        self.assertIn('CreateInputQueryPage(wpWelcome', code)
+        self.assertIn('function PrepareToInstall', code)
+        self.assertIn("BrokerState <> 'ready'", code)
+        run = code.split('[Run]', 1)[1].split('[Code]', 1)[0]
+        self.assertNotIn('--installer-activation', run)
 
     def test_native_cancel_and_optional_agent_launch_are_preserved(self):
         code = source_code()
         self.assertIn('AllowCancelDuringInstall=yes', code)
         self.assertIn('nowait postinstall skipifsilent runasoriginaluser', code)
         self.assertNotIn('CancelButtonClick', code)
+        self.assertIn('KillTimer', code)
+        self.assertIn('ewNoWait', code)
 
-    def test_provisioning_precedes_optional_agent_launch_and_has_no_secret_arguments(self):
+    def test_tokens_are_sent_over_pipe_not_helper_arguments(self):
         code = source_code()
-        self.assertLess(code.index('Parameters: "--installer-activation"'),
-                        code.index('Description: "AD BioGuard ni hozir ishga tushirish"'))
-        self.assertIn('Flags: skipifsilent runasoriginaluser', code)
+        self.assertIn('BrokerCommand', code)
+        self.assertIn("BrokerCommand('activate', ActivationPage.Values[0])", code)
+        self.assertNotIn('Parameters: "--installer-activation"', code)
+        self.assertIn('GetNamedPipeServerProcessId', code)
 
 
 if __name__ == '__main__':

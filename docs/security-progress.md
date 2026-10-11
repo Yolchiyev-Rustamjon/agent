@@ -11,8 +11,13 @@
   interactive user; LocalService never reads that user's blob. Local admins and
   same-user compromise remain outside DPAPI's protections.
 - Preflight DPAPI check prevents token consumption when protection is unavailable.
-  A server commit followed by network/disk failure still requires administrator
-  recovery; it cannot be undone by local filesystem rollback.
+  A protected prepared-key journal allows signed certificate recovery after a
+  lost activation response; it cannot undo server commits by filesystem rollback.
+- Online-only removal uses admin/owner-issued, ten-minute, certificate-generation
+  codes, atomic claims, session revocation and a separate recovery RSA key.
+  Audit history remains, allocation releases only on completion, and re-enrollment
+  rejects archived revoked public keys even with alternate PEM encodings.
+  See [Windows lifecycle details](windows-installer-cancellation.md).
 
 ## Windows boundary
 Existing LocalService/session IPC is a foundation, not desktop/login enforcement.
