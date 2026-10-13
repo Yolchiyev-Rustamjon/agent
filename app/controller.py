@@ -479,14 +479,14 @@ class BioGuardAPI:
         threading.Thread(target=_run, daemon=True).start()
 
     def dev_unlock(self):
-        if DEV_MODE or DEMO_MODE:
-            self.hide_lock()
+        self.hide_lock()
 
     def dev_exit(self):
-        if DEV_MODE or DEMO_MODE:
-            self._platform.stop_autolock()
-            self._platform.unlock_session()
-            self._window.destroy()
+        from services.telemetry import stop_telemetry
+        stop_telemetry('prerelease_exit')
+        self._platform.stop_autolock()
+        self._platform.unlock_session()
+        self._window.destroy()
 
     # â”€â”€ Internal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     def _handle_auth_result(self, data: dict):

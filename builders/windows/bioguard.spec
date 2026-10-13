@@ -15,6 +15,7 @@ a = Analysis(
         (str(PROJECT_ROOT / 'ui/index.html'),   'ui'),
         (str(PROJECT_ROOT / 'ui/overlay.html'), 'ui'),
         (str(PROJECT_ROOT / 'ui/style.css'),    'ui'),
+        (str(PROJECT_ROOT / 'ui/theme.css'),    'ui'),
         (str(PROJECT_ROOT / 'ui/app.js'),       'ui'),
         (str(PROJECT_ROOT / 'ui/qrcode.min.js'),'ui'),
         *collect_data_files('webview'),

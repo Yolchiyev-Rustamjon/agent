@@ -44,6 +44,10 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "Desktop shortcut yaratish"; Flags: checkedonce
 
 [Files]
+Source: "{#BioGuardProjectRoot}\dist\BioGuardSupervisor.exe"; Flags: dontcopy
+Source: "{#BioGuardProjectRoot}\builders\windows\recover-supervisor.cmd"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BioGuardProjectRoot}\dist\BioGuardSupervisor.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BioGuardProjectRoot}\dist\BioGuardWatchdog.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BioGuardProjectRoot}\dist\BioGuardLifecycle.exe"; Flags: dontcopy
 Source: "{#BioGuardProjectRoot}\dist\BioGuardLifecycle.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyBuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -56,7 +60,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Registry]
 Root: HKU; Subkey: "{code:GetTargetUserSID}\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; \
   ValueType: string; ValueName: "ADBioGuard"; \
-  ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue
+  ValueData: """{app}\BioGuardWatchdog.exe"""; Flags: uninsdeletevalue
 
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; ValueName: "ADBioGuard"; Flags: deletevalue
 
@@ -67,7 +71,7 @@ Root: HKLM; Subkey: "SOFTWARE\AD BioGuard"; ValueType: string; ValueName: "Targe
 Root: HKLM; Subkey: "SOFTWARE\AD BioGuard"; ValueType: string; ValueName: "RecoveryGeneration"; ValueData: "{code:GetRecoveryGeneration}"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; \
+Filename: "{app}\BioGuardWatchdog.exe"; \
   Description: "AD BioGuard ni hozir ishga tushirish"; \
   Flags: nowait postinstall skipifsilent runasoriginaluser
 
@@ -326,10 +330,16 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var ExitCode: Integer;
 begin
   Result := '';
   if (BrokerState <> 'ready') or not VerifyDone or (TargetUserSID = '') then Result := 'Aktivatsiya hali tasdiqlanmagan. Orqaga qayting va internet bilan qayta tekshiring.';
   if CompareText(WizardDirValue, BrokerInstallPath) <> 0 then Result := 'Installation directory changed after activation. Restart Setup.';
+  if Result = '' then begin
+    ExtractTemporaryFile('BioGuardSupervisor.exe');
+    if not Exec(ExpandConstant('{tmp}\BioGuardSupervisor.exe'), 'stop', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then
+      Result := 'Avvalgi kuzatuvchini to‘xtatib bo‘lmadi. Fayllar o‘zgartirilmagan.';
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -337,7 +347,9 @@ var ExitCode: Integer;
 begin
   if CurStep = ssPostInstall then begin
     if not Exec(ExpandConstant('{app}\BioGuardLifecycle.exe'), '--prepare-native-recovery --refresh-native-recovery --target-sid ' + TargetUserSID + ' --install-path "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then
-      MsgBox('Recovery nusxasi tayyorlanmadi. Setup yopilgach helperni --prepare-native-recovery bilan administrator sifatida ishga tushiring.', mbError, MB_OK);
+      RaiseException('Recovery nusxasi tayyorlanmadi. Kuzatuvchi ishga tushirilmagan; setup yopilgach tiklashni tayyorlang.');
+    if not Exec(ExpandConstant('{app}\BioGuardSupervisor.exe'), 'install', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then
+      RaiseException('Kuzatuvchi xizmati o‘rnatilmadi. O‘rnatuvchini administrator sifatida qayta ishga tushiring.');
   end;
 end;
 
@@ -424,6 +436,7 @@ begin
   if CurUninstallStep = usUninstall then begin
     if not BrokerCommand('resume', '') or not AwaitBroker('approved') then RaiseException('Online removal permission unavailable. Files retained.');
     if not Exec(ExpectedHelper, '--check-native-recovery --target-sid ' + TargetUserSID + ' --install-path "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then RaiseException('Recovery snapshot unavailable. Close uninstall and prepare recovery before retrying. Files retained.');
+    if not Exec(ExpectedHelper, '--stop-supervisor', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then RaiseException('Kuzatuvchi xizmati to‘xtatilmadi. Fayllar saqlab qolindi.');
     if not Exec(ExpectedHelper, '--stop-agent --install-path "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then RaiseException('Cannot stop this installation safely. Files retained.');
   end;
   if CurUninstallStep = usPostUninstall then begin

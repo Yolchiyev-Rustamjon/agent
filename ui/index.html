@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uz">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AD BioGuard</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="theme.css">
   <script src="qrcode.min.js"></script>
 </head>
 <body>
@@ -259,24 +260,24 @@
   <div id="screen-select" class="screen">
     <div class="card"><div class="corner-bl"></div>
       <div class="card-inner">
-        <div class="card-title">Biometric Authentication</div>
-        <div class="card-heading">Identity Verification</div>
+        <div class="card-title">Kompyuter qulflangan</div>
+        <div class="card-heading">Shaxsingizni tasdiqlang</div>
         <div class="card-sub font-mono" id="select-username"></div>
         <div class="divider"></div>
-        <div class="screen-label">Select verification method</div>
+        <div class="screen-label">Kirish uchun tasdiqlash usulini tanlang</div>
         <div class="method-grid">
           <div class="method-card" onclick="App.selectMethod('face')">
             <span class="method-card-icon">⬡</span>
-            <div class="method-card-title">Face Scan</div>
-            <div class="method-card-desc">Verify identity using<br>facial recognition</div>
+            <div class="method-card-title">Yuz orqali</div>
+            <div class="method-card-desc">Kompyuter yoki telefon kamerasi<br>bilan shaxsingizni tasdiqlang</div>
             <div class="method-card-badge" id="face-badge">
               <span>●</span> <span id="face-badge-text">Available</span>
             </div>
           </div>
           <div class="method-card" onclick="App.selectMethod('finger')">
             <span class="method-card-icon">◈</span>
-            <div class="method-card-title">Fingerprint</div>
-            <div class="method-card-desc">Verify identity using<br>fingerprint biometrics</div>
+            <div class="method-card-title">Barmoq izi orqali</div>
+            <div class="method-card-desc">Telefoningizdagi biometrik<br>tasdiqlashdan foydalaning</div>
             <div class="method-card-badge">
               <span>●</span> Available
             </div>
@@ -284,7 +285,7 @@
         </div>
         <div style="margin-top:14px;text-align:right">
           <button class="btn btn-ghost btn-sm" onclick="App.showAdminLogin()"
-            style="font-size:10px;opacity:0.55;letter-spacing:0.08em">
+            style="font-size:12px">
             ⬡ &nbsp; ADMIN PANEL
           </button>
         </div>

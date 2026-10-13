@@ -252,6 +252,8 @@ def stop_installed_agent(install_path):
     import win32api
     import win32con
     import win32process
+    import win32event
+    import win32gui
     expected = (validate_install_path(install_path) / 'BioGuard.exe').resolve()
     for pid in win32process.EnumProcesses():
         if not pid or pid == os.getpid():
@@ -259,12 +261,21 @@ def stop_installed_agent(install_path):
         handle = None
         matched = False
         try:
-            handle = win32api.OpenProcess(win32con.PROCESS_QUERY_LIMITED_INFORMATION | win32con.PROCESS_TERMINATE, False, pid)
+            handle = win32api.OpenProcess(win32con.PROCESS_QUERY_LIMITED_INFORMATION | win32con.PROCESS_TERMINATE | win32con.SYNCHRONIZE, False, pid)
             from .lifecycle_pipe import process_image_path
             executable = process_image_path(handle)
             if Path(executable).resolve() == expected:
                 matched = True
-                win32api.TerminateProcess(handle, 0)
+                def close_window(hwnd, unused):
+                    if win32process.GetWindowThreadProcessId(hwnd)[1] == pid:
+                        win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+                win32gui.EnumWindows(close_window, None)
+                if win32event.WaitForSingleObject(handle, 3000) == win32event.WAIT_TIMEOUT:
+                    win32api.TerminateProcess(handle, 0)
+                    if win32event.WaitForSingleObject(handle, 3000) == win32event.WAIT_TIMEOUT:
+                        raise OSError('The installed agent did not stop')
+                    from .taskbar import show_taskbar
+                    show_taskbar()
         except Exception:
             if matched:
                 raise OSError('The installed agent could not be stopped') from None

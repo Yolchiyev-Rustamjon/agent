@@ -138,3 +138,55 @@ class RemovalControllerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             controller.resume()
         self.api.post.assert_not_called()
+
+    def test_completed_receipt_starts_fresh_removal_after_reinstallation(self):
+        controller = self.controller()
+        controller.begin('a' * 43)
+        old = dict(self.store.value)
+        self.store.value['local_cleanup_done'] = True
+        def post(path, data, **kwargs):
+            if path.endswith('status/'):
+                return {'state': 'removed'}
+            if data['operation_id'] == old['operation_id']:
+                raise BackendResponseError('existing operation', status_code=409)
+            return {'operation_id': data['operation_id'], 'state': 'removal_pending'}
+        self.api.post.side_effect = post
+        result = controller.begin('b' * 43)
+        self.assertEqual(result['state'], 'removal_pending')
+        self.assertNotEqual(self.store.value['operation_id'], old['operation_id'])
+        self.assertNotEqual(self.store.value['public_key'], old['public_key'])
+        self.assertFalse(self.store.value['local_cleanup_done'])
+
+    def test_retry_recovers_pending_operation_without_claiming_code_again(self):
+        controller = self.controller()
+        controller.begin('a' * 43)
+        old = dict(self.store.value)
+        def post(path, data, **kwargs):
+            if path.endswith('begin/'):
+                raise BackendResponseError('already claimed', status_code=409)
+            return {'operation_id': old['operation_id'], 'state': 'removal_pending'}
+        self.api.post.side_effect = post
+        self.assertEqual(controller.begin('a' * 43)['state'], 'removal_pending')
+        self.assertEqual(self.store.value, old)
+
+    def test_offline_existing_receipt_is_preserved(self):
+        controller = self.controller()
+        controller.begin('a' * 43)
+        old = dict(self.store.value)
+        self.api.post.side_effect = BackendUnavailableError('offline')
+        with self.assertRaises(BackendUnavailableError):
+            controller.begin('b' * 43)
+        self.assertEqual(self.store.value, old)
+
+    def test_unclaimed_persisted_receipt_can_retry_begin(self):
+        controller = self.controller()
+        self.api.post.side_effect = BackendUnavailableError('lost before claim')
+        with self.assertRaises(BackendUnavailableError):
+            controller.begin('a' * 43)
+        old = dict(self.store.value)
+        self.api.post.side_effect = [
+            BackendResponseError('not found', status_code=404),
+            {'operation_id': old['operation_id'], 'state': 'removal_pending'},
+        ]
+        self.assertEqual(controller.begin('a' * 43)['state'], 'removal_pending')
+        self.assertEqual(self.store.value, old)

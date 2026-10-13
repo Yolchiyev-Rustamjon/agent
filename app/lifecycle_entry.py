@@ -52,12 +52,17 @@ def main():
     parser.add_argument('--launch-target-user', action='store_true')
     parser.add_argument('--resume-removal', action='store_true')
     parser.add_argument('--stop-agent', action='store_true')
+    parser.add_argument('--stop-supervisor', action='store_true')
     parser.add_argument('--cleanup-install-cache', action='store_true')
     parser.add_argument('--prepare-native-recovery', action='store_true')
     parser.add_argument('--check-native-recovery', action='store_true')
     parser.add_argument('--refresh-native-recovery', action='store_true')
     parser.add_argument('--retry-native-removal', action='store_true')
     args = parser.parse_args()
+    if args.stop_supervisor:
+        from platform_adapters.windows.supervisor_service import cli
+        cli('remove')
+        return 0
     if args.retry_native_removal:
         from platform_adapters.windows.lifecycle import retry_native_removal
         retry_native_removal()

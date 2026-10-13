@@ -33,6 +33,11 @@ jobs:
     - name: Build separate LocalService executable
       run: python -m PyInstaller builders/windows/bioguard-service.spec --noconfirm
 
+    - name: Build process supervision components
+      run: |
+        python -m PyInstaller builders/windows/bioguard-watchdog.spec --noconfirm
+        python -m PyInstaller builders/windows/bioguard-supervisor.spec --noconfirm
+
     - name: Icon yaratish
       run: |
         python -c "

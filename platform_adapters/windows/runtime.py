@@ -36,6 +36,9 @@ def main():
     if ctypes.windll.kernel32.GetLastError() == 183:
         sys.exit(0)
 
+    from services.telemetry import start_telemetry, stop_telemetry
+    start_telemetry()
+
     switch_internal()
     hide_taskbar()
     start_keyboard_block()
@@ -77,6 +80,7 @@ def main():
         show_taskbar()
         destroy_overlays()
         switch_extend()
+        stop_telemetry()
 
     def _on_shown():
         start_fullscreen_monitor(px, py, pw, ph)
@@ -123,7 +127,7 @@ def main():
     start_lan_server()
 
     # Chromium kamera ruxsatlari
-    data_dir = os.path.join(base_dir, ".webview_data")
+    data_dir = os.path.join(os.environ['LOCALAPPDATA'], 'AD BioGuard', 'webview')
     os.makedirs(data_dir, exist_ok=True)
     write_chromium_camera_pref(data_dir)
 

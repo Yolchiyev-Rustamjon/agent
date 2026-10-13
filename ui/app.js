@@ -29,12 +29,11 @@ const App = (() => {
     document.getElementById('header-user').textContent =
       config.username.toUpperCase();
     document.getElementById('select-username').textContent =
-      `WORKSTATION LOCKED  Â·  ${config.username.toUpperCase()}`;
+      `${config.username} — kirish uchun tasdiqlang`;
 
     if (config.demo_mode)
       document.getElementById('header-mode').style.display = 'inline';
-    if (config.dev_mode || config.demo_mode)
-      document.getElementById('dev-bar').style.display = 'flex';
+    document.getElementById('dev-bar').style.display = 'flex';
 
     if (!config.camera_ok) {
       document.getElementById('face-badge-text').textContent = 'No Webcam';

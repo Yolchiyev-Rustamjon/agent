@@ -76,6 +76,21 @@ class FakePlatformAdapter:
 
 
 class WindowsOrchestrationTests(unittest.TestCase):
+    def test_prerelease_controls_work_without_environment_mode_flags(self):
+        from unittest.mock import Mock
+        module = load_windows_api_module()
+        api = module.BioGuardAPI.__new__(module.BioGuardAPI)
+        api.hide_lock = Mock()
+        api._platform = Mock()
+        api._window = Mock()
+        with patch.object(module, 'DEV_MODE', False), patch.object(module, 'DEMO_MODE', False):
+            api.dev_unlock()
+            api.dev_exit()
+        api.hide_lock.assert_called_once_with()
+        api._platform.stop_autolock.assert_called_once_with()
+        api._platform.unlock_session.assert_called_once_with()
+        api._window.destroy.assert_called_once_with()
+
     def test_personal_session_uses_returned_owner_for_all_biometric_contexts(self):
         module = load_windows_api_module()
         class PersonalClient(FakeApiClient):
