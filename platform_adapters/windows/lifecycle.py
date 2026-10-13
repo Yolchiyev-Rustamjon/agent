@@ -248,13 +248,46 @@ def retry_native_removal():
     subprocess.Popen([str(executable)], creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+def _stop_installed_watchdogs(root):
+    """Stop Run-key watchdogs too, including ones not owned by the SCM service."""
+    import win32api
+    import win32con
+    import win32process
+    import win32event
+    from .lifecycle_pipe import process_image_path
+    expected = (root / 'BioGuardWatchdog.exe').resolve()
+    for pid in win32process.EnumProcesses():
+        if not pid or pid == os.getpid():
+            continue
+        handle = None
+        matched = False
+        try:
+            handle = win32api.OpenProcess(win32con.PROCESS_QUERY_LIMITED_INFORMATION |
+                win32con.PROCESS_TERMINATE | win32con.SYNCHRONIZE, False, pid)
+            if Path(process_image_path(handle)).resolve() == expected:
+                matched = True
+                win32api.TerminateProcess(handle, 0)
+                if win32event.WaitForSingleObject(handle, 3000) == win32event.WAIT_TIMEOUT:
+                    raise OSError('The installed watchdog did not stop')
+        except Exception:
+            if matched:
+                raise OSError('The installed watchdog could not be stopped') from None
+        finally:
+            if handle:
+                handle.Close()
+
+
 def stop_installed_agent(install_path):
     import win32api
     import win32con
     import win32process
     import win32event
     import win32gui
-    expected = (validate_install_path(install_path) / 'BioGuard.exe').resolve()
+    root = validate_install_path(install_path)
+    # The service may have missed a separately launched watchdog. Stop all
+    # exact-path watchdog processes before closing the GUI, preventing respawn.
+    _stop_installed_watchdogs(root)
+    expected = (root / 'BioGuard.exe').resolve()
     for pid in win32process.EnumProcesses():
         if not pid or pid == os.getpid():
             continue
@@ -288,8 +321,30 @@ def stop_installed_agent(install_path):
 
 def cleanup_install_cache(install_path):
     root = validate_install_path(install_path)
-    directory = root / '.webview_data'
-    if directory.exists():
-        if directory.is_symlink() or (directory.stat().st_file_attributes & 0x400):
-            raise OSError('Reparse-point cache refused')
-        shutil.rmtree(directory)
+    # PyInstaller assets live under _internal. Runtime-created caches/logs
+    # there are absent from Inno's install log and survive native uninstall.
+    bases = [root, root / '_internal']
+    targets = []
+    for base in bases:
+        if not base.exists():
+            continue
+        if base.is_symlink() or (base.stat().st_file_attributes & 0x400):
+            raise OSError('Reparse-point runtime directory refused')
+        for name in ('.webview_data', 'bioguard.log'):
+            target = base / name
+            if target.exists():
+                if target.is_symlink() or (target.stat().st_file_attributes & 0x400):
+                    raise OSError('Reparse-point runtime data refused')
+                if name == '.webview_data' and not target.is_dir():
+                    raise OSError('Unexpected runtime cache type')
+                if name == 'bioguard.log' and not target.is_file():
+                    raise OSError('Unexpected runtime log type')
+                targets.append(target)
+    for target in targets:
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+    bundle = root / '_internal'
+    if bundle.is_dir() and not any(bundle.iterdir()):
+        bundle.rmdir()
