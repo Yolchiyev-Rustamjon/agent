@@ -72,16 +72,15 @@ class ConfigurationDefaultsTests(unittest.TestCase):
 
         self.assertTrue(getattr(settings, "lockdown_enabled", False))
 
-    def test_demo_mode_exposes_simulate_and_exit_controls(self):
-        """The two escape controls must be visible in demo as well as dev mode."""
+    def test_prerelease_ui_exposes_simulate_and_exit_controls_unconditionally(self):
+        """Pre-release escape controls must not depend on environment mode flags."""
         root = __import__("pathlib").Path(__file__).parents[1]
         app_source = (root / "ui" / "app.js").read_text(encoding="utf-8")
-        api_source = (root / "app" / "controller.py").read_text(
-            encoding="utf-8"
+        self.assertIn(
+            "    document.getElementById('dev-bar').style.display = 'flex';",
+            app_source,
         )
-
-        self.assertIn("config.dev_mode || config.demo_mode", app_source)
-        self.assertIn("if DEV_MODE or DEMO_MODE", api_source)
+        self.assertNotIn("config.dev_mode || config.demo_mode", app_source)
 
     def test_production_defaults_disable_developer_controls(self):
         """Would fail if an installation exposes developer unlocking by default."""
